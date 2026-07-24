@@ -8,6 +8,7 @@ import shutil
 import uuid
 
 from parser_agent import ParserAgent
+from pattern_agent import PatternAgentLayerA
 
 app = FastAPI(title="Refactor Agent API")
 
@@ -51,13 +52,18 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
             # Run Analysis (Agent 1: Parser Agent)
             parser = ParserAgent()
             parsed_structure = parser.analyze_directory(temp_dir)
+            
+            # Run Analysis (Agent 2: Pattern Agent - Layer A)
+            pattern_layer_a = PatternAgentLayerA(parsed_structure)
+            deterministic_metrics = pattern_layer_a.analyze()
                 
             # Temporary success state
             jobs[job_id] = {
                 "status": "completed", 
                 "result": {
-                    "message": "Parser Agent completed successfully.",
-                    "parsed_files_count": len(parsed_structure.files)
+                    "message": "Pattern Agent Layer A completed successfully.",
+                    "parsed_files_count": len(parsed_structure.files),
+                    "metrics": deterministic_metrics
                 }
             }
         finally:
