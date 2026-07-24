@@ -86,8 +86,9 @@ class PatternAgentLayerA:
         graph = defaultdict(list)
         for file_struct in self.parsed_structure.files:
             for imp in file_struct.imports:
+                statement = imp.get("statement", "") if isinstance(imp, dict) else imp
                 for mod_name, filepath in module_to_file.items():
-                    if mod_name in imp and filepath != file_struct.filepath:
+                    if mod_name in statement and filepath != file_struct.filepath:
                         graph[file_struct.filepath].append(filepath)
                         
         cycles = []
@@ -209,12 +210,20 @@ class PatternAgentLayerA:
             "original_author_active": original_author_active
         }
 
+    def _format_dependency_graph(self) -> Dict[str, List[Dict]]:
+        graph = {}
+        for file_struct in self.parsed_structure.files:
+            rel_path = os.path.relpath(file_struct.filepath, self.temp_dir).replace("\\", "/") if getattr(self, 'temp_dir', None) else file_struct.filepath
+            graph[rel_path] = file_struct.imports
+        return graph
+
     def analyze(self) -> Dict[str, Any]:
         metrics = {
             "files": [],
             "duplicates": self._detect_duplicates(),
             "cycles": self._detect_cycles(),
-            "deletion_candidates": self._detect_deletion_candidates()
+            "deletion_candidates": self._detect_deletion_candidates(),
+            "dependency_graph": self._format_dependency_graph()
         }
         
         owner, repo = self._extract_repo_info()

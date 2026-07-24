@@ -20,7 +20,7 @@ class FileStructure(BaseModel):
     filepath: str
     classes: List[str]
     functions: List[str]
-    imports: List[str]
+    imports: List[Dict[str, Any]]
     exports: List[Dict[str, Any]] = []
     syntax_errors: int = 0
 
@@ -61,7 +61,10 @@ class ParserAgent:
                     if getattr(node.parent, 'type', None) == 'module' and not name.startswith('_'):
                         exports.append({"name": name, "line": name_node.start_point[0] + 1})
             elif node.type in ['import_statement', 'import_from_statement']:
-                imports.append(source_bytes[node.start_byte:node.end_byte].decode('utf8').strip())
+                imports.append({
+                    "statement": source_bytes[node.start_byte:node.end_byte].decode('utf8').strip(),
+                    "line": node.start_point[0] + 1
+                })
             
             for child in node.children:
                 traverse(child)
@@ -98,7 +101,10 @@ class ParserAgent:
                             name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
                             exports.append({"name": name, "line": name_node.start_point[0] + 1})
             elif node.type == 'import_statement':
-                imports.append(source_bytes[node.start_byte:node.end_byte].decode('utf8').strip())
+                imports.append({
+                    "statement": source_bytes[node.start_byte:node.end_byte].decode('utf8').strip(),
+                    "line": node.start_point[0] + 1
+                })
             
             for child in node.children:
                 traverse(child)

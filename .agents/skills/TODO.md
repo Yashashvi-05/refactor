@@ -10,7 +10,7 @@
 - [x] Exclusions (node_modules, vendored code, build artifacts).
 - [x] Hotspot Analysis (complexity × git churn × ownership).
 - [x] Deletion-Candidate Score (unused exports).
-- [ ] Architectural Fitness Functions (plain-text import rules).
+- [x] Architectural Fitness Functions (plain-text import rules).
 - [ ] Blast-Radius / Reverse-Dependency View.
 - [ ] Diff Tiering UI (Deterministic default vs. LLM opt-in with warnings).
 - [ ] Patch Correctness Score implementation.

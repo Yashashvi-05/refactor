@@ -13,6 +13,37 @@ export default function App() {
   const [error, setError] = useState(null);
   const [expandedIssues, setExpandedIssues] = useState({});
   const [showModal, setShowModal] = useState(false);
+  const [fitnessRules, setFitnessRules] = useState([]);
+  const [ruleInput, setRuleInput] = useState('');
+
+  const handleAddRule = (e) => {
+    e.preventDefault();
+    if (!ruleInput.trim()) return;
+    const match = ruleInput.match(/^(.*?)\s+must not import\s+(.*?)$/i);
+    if (!match) {
+      alert("Invalid rule syntax. Use: [source_path] must not import [target_path]");
+      return;
+    }
+    const source = match[1].trim();
+    const target = match[2].trim();
+    setFitnessRules(prev => [...prev, { id: Date.now(), text: ruleInput, source, target }]);
+    setRuleInput('');
+  };
+
+  const evaluateRule = (rule) => {
+    if (!report?.metrics?.dependency_graph) return [];
+    const violations = [];
+    for (const [filepath, imports] of Object.entries(report.metrics.dependency_graph)) {
+      if (filepath.includes(rule.source)) {
+        for (const imp of imports) {
+          if (imp.statement && imp.statement.includes(rule.target)) {
+            violations.push({ filepath, line: imp.line, statement: imp.statement });
+          }
+        }
+      }
+    }
+    return violations;
+  };
 
   const downloadPatch = async (fileIdx = -1, refactIdx = -1) => {
     try {
@@ -187,6 +218,53 @@ export default function App() {
               </ul>
             </>
           )}
+
+          {/* Architectural Fitness Functions */}
+          <div className="card" style={{ marginBottom: '30px' }}>
+            <h3 style={{ marginTop: 0 }}>Architectural Fitness Functions</h3>
+            <p style={{ fontSize: '0.9rem', color: '#8b949e', marginBottom: '15px' }}>Enforce domain boundaries deterministically. E.g., <code>domain/ must not import infrastructure/</code></p>
+            <form onSubmit={handleAddRule} style={{ display: 'flex', gap: '10px' }}>
+              <input 
+                type="text" 
+                placeholder="[source] must not import [target]" 
+                value={ruleInput} 
+                onChange={(e) => setRuleInput(e.target.value)} 
+                style={{ flex: 1 }} 
+              />
+              <button type="submit" className="btn">Add Rule</button>
+            </form>
+            
+            {fitnessRules.length > 0 && (
+              <ul className="issue-list" style={{ marginTop: '20px' }}>
+                {fitnessRules.map(rule => {
+                  const violations = evaluateRule(rule);
+                  const isPass = violations.length === 0;
+                  return (
+                    <li key={rule.id} className="issue-item" style={{ padding: '15px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div>
+                          <span style={{ fontSize: '1.2rem', marginRight: '10px' }}>{isPass ? '✅' : '❌'}</span>
+                          <strong>{rule.text}</strong>
+                        </div>
+                        <button className="btn" style={{ padding: '4px 8px', fontSize: '0.8rem', background: 'transparent', border: '1px solid #30363d' }} onClick={() => setFitnessRules(prev => prev.filter(r => r.id !== rule.id))}>Remove</button>
+                      </div>
+                      
+                      {!isPass && (
+                        <div style={{ marginTop: '15px', padding: '10px', background: '#0d1117', borderRadius: '6px' }}>
+                          <p style={{ margin: '0 0 10px 0', fontSize: '0.9rem', color: 'var(--danger)' }}>Violations Found:</p>
+                          {violations.map((v, i) => (
+                            <div key={i} style={{ fontSize: '0.85rem', marginBottom: '5px', paddingLeft: '10px', borderLeft: '2px solid var(--danger)' }}>
+                              <code>{v.filepath}:{v.line}</code> - {v.statement}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
 
           <h3>Ranked Actionable Issues & Refactors</h3>
           {report.ranked_issues?.some(issue => issue.refactors && issue.refactors.length > 0) ? (
