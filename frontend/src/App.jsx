@@ -15,6 +15,16 @@ export default function App() {
   const [showModal, setShowModal] = useState(false);
   const [fitnessRules, setFitnessRules] = useState([]);
   const [ruleInput, setRuleInput] = useState('');
+  const [dismissedIssues, setDismissedIssues] = useState(new Set());
+
+  const dismissIssue = (e, id) => {
+    e.stopPropagation();
+    setDismissedIssues(prev => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  };
 
   const handleAddRule = (e) => {
     e.preventDefault();
@@ -138,9 +148,17 @@ export default function App() {
 
   return (
     <div className="container">
-      <header className="header">
-        <h1>Refactor</h1>
-        <p>Autonomous Code Review & Architecture Analysis</p>
+      <header className="header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>
+          <h1>Refactor</h1>
+          <p>Autonomous Code Review & Architecture Analysis</p>
+        </div>
+        {report && (
+          <div style={{ background: '#30363d', padding: '5px 15px', borderRadius: '20px', display: 'flex', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.9rem', color: '#8b949e', marginRight: '10px' }}>Health Score</span>
+            <strong style={{ fontSize: '1.2rem', color: '#58d68d' }} id="dynamic-score-display">{report.health_score}/100</strong>
+          </div>
+        )}
       </header>
 
       {!report && (
@@ -195,33 +213,6 @@ export default function App() {
 
       {report && (
         <div className="report-view">
-          <div className="card">
-            <div className="score-display">
-              <div>
-                <h2 style={{ margin: '0 0 10px 0' }}>Codebase Health</h2>
-                <p style={{ margin: 0, fontSize: '1.1rem', maxWidth: '500px' }}>{report.executive_summary}</p>
-              </div>
-              <div className="score-circle" style={{ '--score': report.health_score }}>
-                <span className="score-value">{report.health_score}</span>
-              </div>
-            </div>
-            
-            {/* Compute whether there are actual refactors */}
-            {(() => {
-              const hasRefactors = report.ranked_issues?.some(issue => issue.refactors && issue.refactors.length > 0);
-              return (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                   <p style={{fontSize: '0.9rem', color: '#8b949e', margin: 0}}>Analyzed {report.metrics?.files?.length || 0} files. Found {report.metrics?.duplicates?.length || 0} duplicate blocks and {report.metrics?.cycles?.length || 0} dependency cycles.</p>
-                   {hasRefactors && (
-                     <button className="btn" onClick={() => downloadPatch(-1, -1)}>Download All as Patch</button>
-                   )}
-                </div>
-              );
-            })()}
-          </div>
-
-
-
           {/* Architectural Fitness Functions */}
           <div className="card" style={{ marginBottom: '30px' }}>
             <h3 style={{ marginTop: 0 }}>Architectural Fitness Functions</h3>
@@ -243,25 +234,13 @@ export default function App() {
                   const violations = evaluateRule(rule);
                   const isPass = violations.length === 0;
                   return (
-                    <li key={rule.id} className="issue-item" style={{ padding: '15px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div>
-                          <span style={{ fontSize: '1.2rem', marginRight: '10px' }}>{isPass ? '✅' : '❌'}</span>
-                          <strong>{rule.text}</strong>
-                        </div>
-                        <button className="btn" style={{ padding: '4px 8px', fontSize: '0.8rem', background: 'transparent', border: '1px solid #30363d' }} onClick={() => setFitnessRules(prev => prev.filter(r => r.id !== rule.id))}>Remove</button>
+                    <li key={rule.id} className="issue-item" style={{ padding: '15px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div>
+                        <span style={{ fontSize: '1.2rem', marginRight: '10px' }}>{isPass ? '✅' : '❌'}</span>
+                        <strong>{rule.text}</strong>
+                        {!isPass && <span style={{ marginLeft: '10px', fontSize: '0.8rem', color: 'var(--danger)' }}>({violations.length} violations found)</span>}
                       </div>
-                      
-                      {!isPass && (
-                        <div style={{ marginTop: '15px', padding: '10px', background: '#0d1117', borderRadius: '6px' }}>
-                          <p style={{ margin: '0 0 10px 0', fontSize: '0.9rem', color: 'var(--danger)' }}>Violations Found:</p>
-                          {violations.map((v, i) => (
-                            <div key={i} style={{ fontSize: '0.85rem', marginBottom: '5px', paddingLeft: '10px', borderLeft: '2px solid var(--danger)' }}>
-                              <code>{v.filepath}:{v.line}</code> - {v.statement}
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <button className="btn" style={{ padding: '4px 8px', fontSize: '0.8rem', background: 'transparent', border: '1px solid #30363d' }} onClick={() => setFitnessRules(prev => prev.filter(r => r.id !== rule.id))}>Remove</button>
                     </li>
                   );
                 })}
@@ -269,152 +248,249 @@ export default function App() {
             )}
           </div>
 
-          <h3>Ranked Actionable Issues & Refactors</h3>
-          {report.ranked_issues?.some(issue => issue.refactors && issue.refactors.length > 0) ? (
-            <ul className="issue-list">
-              {report.ranked_issues.map((file_issue, file_idx) => (
-                <div key={file_idx}>
-                  {file_issue.refactors?.map((refact, idx) => {
-                    const globalIdx = `${file_idx}-${idx}`;
-                    const isDeterministic = refact.diff?.source === 'deterministic';
-                    const isExpanded = expandedIssues.hasOwnProperty(globalIdx) ? expandedIssues[globalIdx] : isDeterministic;
-                    
-                    const aiRevealedKey = `ai-reveal-${globalIdx}`;
-                    const isAiRevealed = expandedIssues[aiRevealedKey];
-                    
-                    return (
-                      <li key={globalIdx} className="issue-item">
-                        <div className="issue-header" onClick={() => toggleIssue(globalIdx)}>
-                          <div className="issue-title">
-                            {refact.issue.issue} 
-                            <span style={{ fontSize: '0.8rem', color: '#8b949e', marginLeft: '10px', background: '#30363d', padding: '2px 8px', borderRadius: '12px' }}>
-                              {refact.issue.confidence} Confidence
-                            </span>
-                            {isDeterministic ? (
-                              <span style={{ fontSize: '0.8rem', color: '#58d68d', marginLeft: '10px', background: '#23863620', padding: '2px 8px', borderRadius: '12px', border: '1px solid #238636' }}>
-                                ✅ Deterministic
-                              </span>
-                            ) : (
-                              <span style={{ fontSize: '0.8rem', color: '#d29922', marginLeft: '10px', background: '#d2992220', padding: '2px 8px', borderRadius: '12px', border: '1px solid #d29922' }}>
-                                ✨ AI Suggested
-                              </span>
-                            )}
-                          </div>
-                          <div>{isExpanded ? '▲' : '▼'}</div>
-                        </div>
-                        
-                        {isExpanded && (
-                          <div className="diff-container" style={{ borderLeft: isDeterministic ? '4px solid #238636' : '4px solid #30363d' }}>
-                            <p><strong>File:</strong> {file_issue.filepath}</p>
-                            
-                            {/* Blast Radius Component */}
-                            {(() => {
-                              const dependents = getDownstreamDependents(file_issue.filepath);
-                              const hasBlastRadius = dependents.length > 0;
-                              return (
-                                <div style={{ margin: '15px 0', padding: '10px', borderRadius: '6px', border: `1px solid ${hasBlastRadius ? '#d29922' : '#238636'}`, background: '#0d1117' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', cursor: hasBlastRadius ? 'pointer' : 'default' }} onClick={() => hasBlastRadius && toggleIssue(`blast-${globalIdx}`)}>
-                                    <span style={{ marginRight: '10px', fontSize: '1.2rem' }}>{hasBlastRadius ? '⚠️' : '✅'}</span>
-                                    <strong style={{ color: hasBlastRadius ? '#d29922' : '#58d68d' }}>
-                                      {hasBlastRadius ? `Blast Radius: ${dependents.length} downstream files` : `Safe to modify (0 downstream dependencies)`}
-                                    </strong>
-                                    {hasBlastRadius && <span style={{ marginLeft: 'auto' }}>{expandedIssues[`blast-${globalIdx}`] ? '▲' : '▼'}</span>}
-                                  </div>
-                                  
-                                  {hasBlastRadius && expandedIssues[`blast-${globalIdx}`] && (
-                                    <ul style={{ marginTop: '10px', color: '#8b949e', fontSize: '0.9rem', paddingLeft: '20px' }}>
-                                      {dependents.map((dep, i) => (
-                                        <li key={i}>{dep}</li>
-                                      ))}
-                                    </ul>
-                                  )}
-                                </div>
-                              );
-                            })()}
+          {(() => {
+            const activeIssues = [];
+            report?.ranked_issues?.forEach((file_issue, file_idx) => {
+              file_issue.refactors?.forEach((refact, idx) => {
+                const globalIdx = `${file_idx}-${idx}`;
+                if (!dismissedIssues.has(globalIdx)) {
+                  activeIssues.push({ file_issue, refact, globalIdx, file_idx, idx });
+                }
+              });
+            });
+            
+            fitnessRules.forEach(rule => {
+              const violations = evaluateRule(rule);
+              violations.forEach((v, i) => {
+                const id = `fitness-${rule.id}-${i}`;
+                if (!dismissedIssues.has(id)) {
+                  activeIssues.push({
+                    isFitness: true,
+                    globalIdx: id,
+                    file_issue: { filepath: v.filepath },
+                    refact: {
+                      issue: { issue: `Architectural Violation: ${rule.text}`, confidence: "High" },
+                      category: "Architectural Violations",
+                      risk_level: "High",
+                      diff: { source: "deterministic", explanation: `Line ${v.line}: ${v.statement}`, before_snippet: v.statement, after_snippet: "" }
+                    }
+                  });
+                }
+              });
+            });
 
-                            <p><strong>Description:</strong> {refact.issue.description}</p>
-                            <p style={{ color: 'var(--warning)', fontSize: '0.9rem' }}><strong>Counter-consideration:</strong> {refact.issue.counter_consideration}</p>
-                            
-                            {refact.diff && (
-                              <>
-                                {isDeterministic ? (
-                                  <div style={{ marginTop: '15px' }}>
-                                    <div style={{ background: '#23863620', color: '#58d68d', padding: '10px', borderRadius: '6px', marginBottom: '15px', border: '1px solid #238636' }}>
-                                      ✅ <strong>Deterministic Fix:</strong> {refact.diff.explanation}
+            const dynamicScore = Math.max(0, 100 - activeIssues.reduce((acc, { refact }) => {
+              if (refact.risk_level === 'Critical') return acc + 20;
+              if (refact.risk_level === 'High') return acc + 10;
+              if (refact.risk_level === 'Medium') return acc + 5;
+              return acc + 1;
+            }, 0));
+            
+            // Hack to update header score dynamically
+            setTimeout(() => {
+              const scoreEl = document.getElementById('dynamic-score-display');
+              if (scoreEl) {
+                scoreEl.innerText = `${dynamicScore}/100`;
+                scoreEl.style.color = dynamicScore > 80 ? '#58d68d' : dynamicScore > 50 ? '#d29922' : '#f85149';
+              }
+            }, 0);
+
+            const sortedIssues = [...activeIssues].sort((a, b) => {
+              const riskWeight = { 'Critical': 4, 'High': 3, 'Medium': 2, 'Low': 1 };
+              return (riskWeight[b.refact.risk_level] || 0) - (riskWeight[a.refact.risk_level] || 0);
+            });
+
+            return (
+              <>
+                <div className="card" style={{ marginBottom: '30px' }}>
+                  <h2 style={{ marginTop: 0, marginBottom: '20px' }}>Risk Matrix</h2>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '15px' }}>
+                    {['Critical', 'High', 'Medium', 'Low'].map(level => {
+                      const count = activeIssues.filter(i => i.refact.risk_level === level).length;
+                      let color = '#238636';
+                      let bg = '#23863610';
+                      if (level === 'Critical') { color = '#f85149'; bg = '#f8514910'; }
+                      if (level === 'High') { color = '#d29922'; bg = '#d2992210'; }
+                      if (level === 'Medium') { color = '#e3b341'; bg = '#e3b34110'; }
+                      
+                      return (
+                        <div key={level} style={{ background: bg, border: `1px solid ${color}`, borderRadius: '8px', padding: '15px', textAlign: 'center' }}>
+                          <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color }}>{count}</div>
+                          <div style={{ color: '#8b949e', fontSize: '1rem', marginTop: '5px' }}>{level} Risk</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '15px', marginTop: '15px' }}>
+                    {['Structural Complexity', 'Architectural Violations', 'Duplication', 'Dead Code'].map(cat => {
+                      const count = activeIssues.filter(i => i.refact.category === cat).length;
+                      return (
+                        <div key={cat} style={{ textAlign: 'center', background: '#0d1117', padding: '10px', borderRadius: '6px', border: '1px solid #30363d' }}>
+                          <div style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>{count}</div>
+                          <div style={{ color: '#8b949e', fontSize: '0.8rem' }}>{cat}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <h3>Ranked Actionable Issues & Refactors</h3>
+                {sortedIssues.length > 0 ? (
+                  <ul className="issue-list">
+                    {sortedIssues.map(({ file_issue, refact, globalIdx, file_idx, idx, isFitness }) => {
+                      const isDeterministic = refact.diff?.source === 'deterministic';
+                      const isExpanded = expandedIssues.hasOwnProperty(globalIdx) ? expandedIssues[globalIdx] : isDeterministic;
+                      const aiRevealedKey = `ai-reveal-${globalIdx}`;
+                      const isAiRevealed = expandedIssues[aiRevealedKey];
+                      
+                      // Risk styling
+                      let riskColor = '#238636';
+                      if (refact.risk_level === 'Critical') riskColor = '#f85149';
+                      if (refact.risk_level === 'High') riskColor = '#d29922';
+                      if (refact.risk_level === 'Medium') riskColor = '#e3b341';
+                      
+                      return (
+                        <li key={globalIdx} className="issue-item">
+                          <div className="issue-header" onClick={() => toggleIssue(globalIdx)}>
+                            <div className="issue-title" style={{ display: 'flex', alignItems: 'center' }}>
+                              <span style={{ padding: '2px 8px', borderRadius: '12px', background: `${riskColor}20`, color: riskColor, border: `1px solid ${riskColor}`, fontSize: '0.8rem', marginRight: '10px' }}>
+                                {refact.risk_level} Risk
+                              </span>
+                              {refact.issue.issue} 
+                              {isDeterministic ? (
+                                <span style={{ fontSize: '0.8rem', color: '#58d68d', marginLeft: '10px', background: '#23863620', padding: '2px 8px', borderRadius: '12px', border: '1px solid #238636' }}>
+                                  ✅ Deterministic
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: '0.8rem', color: '#d29922', marginLeft: '10px', background: '#d2992220', padding: '2px 8px', borderRadius: '12px', border: '1px solid #d29922' }}>
+                                  ✨ AI Suggested
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center' }}>
+                              <button className="btn" style={{ padding: '4px 10px', fontSize: '0.8rem', background: 'transparent', color: '#8b949e', border: '1px solid #30363d', marginRight: '15px' }} onClick={(e) => dismissIssue(e, globalIdx)}>
+                                ✕ Dismiss
+                              </button>
+                              {isExpanded ? '▲' : '▼'}
+                            </div>
+                          </div>
+                          
+                          {isExpanded && (
+                            <div className="diff-container" style={{ borderLeft: `4px solid ${isDeterministic ? '#238636' : '#30363d'}` }}>
+                              <p><strong>File:</strong> {file_issue.filepath}</p>
+                              
+                              {!isFitness && (() => {
+                                const dependents = getDownstreamDependents(file_issue.filepath);
+                                const hasBlastRadius = dependents.length > 0;
+                                return (
+                                  <div style={{ margin: '15px 0', padding: '10px', borderRadius: '6px', border: `1px solid ${hasBlastRadius ? '#d29922' : '#238636'}`, background: '#0d1117' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', cursor: hasBlastRadius ? 'pointer' : 'default' }} onClick={() => hasBlastRadius && toggleIssue(`blast-${globalIdx}`)}>
+                                      <span style={{ marginRight: '10px', fontSize: '1.2rem' }}>{hasBlastRadius ? '⚠️' : '✅'}</span>
+                                      <strong style={{ color: hasBlastRadius ? '#d29922' : '#58d68d' }}>
+                                        {hasBlastRadius ? `Blast Radius: ${dependents.length} downstream files` : `Safe to modify (0 downstream dependencies)`}
+                                      </strong>
+                                      {hasBlastRadius && <span style={{ marginLeft: 'auto' }}>{expandedIssues[`blast-${globalIdx}`] ? '▲' : '▼'}</span>}
                                     </div>
-                                    <div style={{ marginBottom: '15px' }}>
-                                      <button className="btn" onClick={() => downloadPatch(file_idx, idx)}>Apply this Refactor</button>
-                                    </div>
-                                    <div className="diff-block" style={{ border: '1px solid #238636' }}>
-                                      <div className="diff-side diff-before">
-                                        <div className="diff-side-title">Before</div>
-                                        <pre>{refact.diff.before_snippet}</pre>
-                                      </div>
-                                      <div className="diff-side diff-after">
-                                        <div className="diff-side-title">After</div>
-                                        <pre>{refact.diff.after_snippet}</pre>
-                                      </div>
-                                    </div>
+                                    
+                                    {hasBlastRadius && expandedIssues[`blast-${globalIdx}`] && (
+                                      <ul style={{ marginTop: '10px', color: '#8b949e', fontSize: '0.9rem', paddingLeft: '20px' }}>
+                                        {dependents.map((dep, i) => (
+                                          <li key={i}>{dep}</li>
+                                        ))}
+                                      </ul>
+                                    )}
                                   </div>
-                                ) : (
-                                  <div style={{ marginTop: '15px' }}>
-                                    {!isAiRevealed ? (
-                                      <button 
-                                        className="btn" 
-                                        style={{ background: 'transparent', borderColor: '#8a2be2', color: '#8a2be2' }}
-                                        onClick={() => toggleIssue(aiRevealedKey)}
-                                      >
-                                        ✨ Generate AI Diff (Experimental)
-                                      </button>
-                                    ) : (
-                                      <div style={{ border: '1px solid #d29922', borderRadius: '6px', padding: '15px', background: '#d2992205' }}>
-                                        <div style={{ background: '#d29922', color: '#000', padding: '10px', borderRadius: '4px', marginBottom: '15px', fontWeight: 'bold' }}>
-                                          ⚠️ Unverified AI Suggestion — requires human review and test coverage before applying.
+                                );
+                              })()}
+
+                              {refact.issue.description && <p><strong>Description:</strong> {refact.issue.description}</p>}
+                              {refact.issue.counter_consideration && <p style={{ color: 'var(--warning)', fontSize: '0.9rem' }}><strong>Counter-consideration:</strong> {refact.issue.counter_consideration}</p>}
+                              
+                              {refact.diff && (
+                                <>
+                                  {isDeterministic ? (
+                                    <div style={{ marginTop: '15px' }}>
+                                      <div style={{ background: '#23863620', color: '#58d68d', padding: '10px', borderRadius: '6px', marginBottom: '15px', border: '1px solid #238636' }}>
+                                        ✅ <strong>Deterministic Fix:</strong> {refact.diff.explanation}
+                                      </div>
+                                      {!isFitness && (
+                                        <div style={{ marginBottom: '15px' }}>
+                                          <button className="btn" onClick={() => downloadPatch(file_idx, idx)}>Apply this Refactor</button>
                                         </div>
-                                        <div style={{ marginBottom: '15px', display: 'flex', alignItems: 'center' }}>
-                                          <strong style={{ color: '#e3b341', marginRight: '10px' }}>Correctness Confidence:</strong>
-                                          <div style={{ flex: 1, background: '#30363d', height: '10px', borderRadius: '5px', overflow: 'hidden' }} title="Score based on AST syntax validation and AI semantic review (not unit tests)">
-                                            <div style={{ width: `${refact.diff.correctness_score || 0}%`, background: (refact.diff.correctness_score || 0) > 80 ? '#58d68d' : (refact.diff.correctness_score || 0) > 50 ? '#d29922' : '#f85149', height: '100%' }}></div>
-                                          </div>
-                                          <span style={{ marginLeft: '10px', fontSize: '0.9rem', color: '#8b949e' }} title="Score based on AST syntax validation and AI semantic review (not unit tests)">{refact.diff.correctness_score || 0}%</span>
+                                      )}
+                                      <div className="diff-block" style={{ border: '1px solid #238636' }}>
+                                        <div className="diff-side diff-before">
+                                          <div className="diff-side-title">Before</div>
+                                          <pre>{refact.diff.before_snippet}</pre>
                                         </div>
-                                        <div className="explanation" style={{ color: '#e3b341' }}>
-                                          <strong>AI Refactor Plan:</strong> {refact.diff.explanation}
-                                        </div>
-                                        <div style={{marginTop: '15px', marginBottom: '15px'}}>
-                                          <button className="btn" style={{ background: '#d29922', color: '#000', borderColor: '#d29922' }} onClick={() => downloadPatch(file_idx, idx)}>Apply AI Refactor</button>
-                                        </div>
-                                        <div className="diff-block" style={{ border: '1px solid #d29922' }}>
-                                          <div className="diff-side diff-before">
-                                            <div className="diff-side-title">Before</div>
-                                            <pre>{refact.diff.before_snippet}</pre>
-                                          </div>
+                                        {refact.diff.after_snippet && (
                                           <div className="diff-side diff-after">
                                             <div className="diff-side-title">After</div>
                                             <pre>{refact.diff.after_snippet}</pre>
                                           </div>
-                                        </div>
+                                        )}
                                       </div>
-                                    )}
-                                  </div>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </div>
-              ))}
-            </ul>
-          ) : (
-            <div className="card" style={{ textAlign: 'center', padding: '40px' }}>
-              <h2 style={{ fontSize: '2rem', marginBottom: '10px' }}>🎉 No refactoring needed!</h2>
-              <p>Your code passed all structural checks and looks great.</p>
-            </div>
-          )}
-          
+                                    </div>
+                                  ) : (
+                                    <div style={{ marginTop: '15px' }}>
+                                      {!isAiRevealed ? (
+                                        <button 
+                                          className="btn" 
+                                          style={{ background: 'transparent', borderColor: '#8a2be2', color: '#8a2be2' }}
+                                          onClick={() => toggleIssue(aiRevealedKey)}
+                                        >
+                                          ✨ Generate AI Diff (Experimental)
+                                        </button>
+                                      ) : (
+                                        <div style={{ border: '1px solid #d29922', borderRadius: '6px', padding: '15px', background: '#d2992205' }}>
+                                          <div style={{ background: '#d29922', color: '#000', padding: '10px', borderRadius: '4px', marginBottom: '15px', fontWeight: 'bold' }}>
+                                            ⚠️ Unverified AI Suggestion — requires human review and test coverage before applying.
+                                          </div>
+                                          <div style={{ marginBottom: '15px', display: 'flex', alignItems: 'center' }}>
+                                            <strong style={{ color: '#e3b341', marginRight: '10px' }}>Correctness Confidence:</strong>
+                                            <div style={{ flex: 1, background: '#30363d', height: '10px', borderRadius: '5px', overflow: 'hidden' }} title="Score based on AST syntax validation and AI semantic review (not unit tests)">
+                                              <div style={{ width: `${refact.diff.correctness_score || 0}%`, background: (refact.diff.correctness_score || 0) > 80 ? '#58d68d' : (refact.diff.correctness_score || 0) > 50 ? '#d29922' : '#f85149', height: '100%' }}></div>
+                                            </div>
+                                            <span style={{ marginLeft: '10px', fontSize: '0.9rem', color: '#8b949e' }} title="Score based on AST syntax validation and AI semantic review (not unit tests)">{refact.diff.correctness_score || 0}%</span>
+                                          </div>
+                                          <div className="explanation" style={{ color: '#e3b341' }}>
+                                            <strong>AI Refactor Plan:</strong> {refact.diff.explanation}
+                                          </div>
+                                          <div style={{marginTop: '15px', marginBottom: '15px'}}>
+                                            <button className="btn" style={{ background: '#d29922', color: '#000', borderColor: '#d29922' }} onClick={() => downloadPatch(file_idx, idx)}>Apply AI Refactor</button>
+                                          </div>
+                                          <div className="diff-block" style={{ border: '1px solid #d29922' }}>
+                                            <div className="diff-side diff-before">
+                                              <div className="diff-side-title">Before</div>
+                                              <pre>{refact.diff.before_snippet}</pre>
+                                            </div>
+                                            <div className="diff-side diff-after">
+                                              <div className="diff-side-title">After</div>
+                                              <pre>{refact.diff.after_snippet}</pre>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <div className="card" style={{ textAlign: 'center', padding: '40px' }}>
+                    <h2 style={{ fontSize: '2rem', marginBottom: '10px' }}>🎉 No refactoring needed!</h2>
+                    <p>Your codebase passed all checks and looks great. Zero issues identified.</p>
+                  </div>
+                )}
+              </>
+            );
+          })()}
           <button className="btn" style={{ width: '100%', marginTop: '20px' }} onClick={() => setReport(null)}>
             Run Another Analysis
           </button>

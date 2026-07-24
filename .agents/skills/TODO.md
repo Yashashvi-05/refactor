@@ -14,7 +14,7 @@
 - [x] Blast-Radius / Reverse-Dependency View.
 - [x] Diff Tiering UI (Deterministic default vs. LLM opt-in with warnings).
 - [x] Patch Correctness Score implementation.
-- [ ] Risk Matrix UI (replacing single-score focus).
+- [x] Risk Matrix UI (replacing single-score focus).
 
 ## Stretch Features
 1. [x] Downloadable patch file / draft PR (Nearly free plumbing).

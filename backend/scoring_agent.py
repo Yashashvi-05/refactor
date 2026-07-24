@@ -44,6 +44,20 @@ class ScoringAgent:
         
         score = max(0, int(score))
         
+        # Calculate Blast Radius utility
+        dependency_graph = self.metrics.get("dependency_graph", {})
+        def get_blast_radius(fpath):
+            target_module = fpath.replace('\\', '/').split('/')[-1].split('.')[0]
+            count = 0
+            for path, imports in dependency_graph.items():
+                if path == fpath: continue
+                for imp in imports:
+                    stmt = imp.get("statement", "") if isinstance(imp, dict) else imp
+                    if target_module in stmt:
+                        count += 1
+                        break
+            return count
+        
         # Inject deterministic diffs for deletion candidates
         for cand in self.metrics.get("deletion_candidates", []):
             self.refactors.insert(0, {
@@ -63,6 +77,38 @@ class ScoringAgent:
                     }
                 }]
             })
+            
+        # Assign risk_level and category
+        for file_issue in self.refactors:
+            filepath = file_issue.get("filepath", "")
+            br = get_blast_radius(filepath)
+            
+            for refact in file_issue.get("refactors", []):
+                issue_text = refact.get("issue", {}).get("issue", "").lower()
+                source = refact.get("diff", {}).get("source", "")
+                
+                if "dead code" in issue_text:
+                    cat = "Dead Code"
+                elif "duplicate" in issue_text:
+                    cat = "Duplication"
+                else:
+                    cat = "Structural Complexity"
+                    
+                if cat == "Dead Code":
+                    risk = "Low"
+                elif cat == "Duplication":
+                    risk = "Medium"
+                else:
+                    if br >= 3:
+                        risk = "Critical"
+                    elif br > 0:
+                        risk = "High"
+                    else:
+                        risk = "Medium"
+                        
+                refact["category"] = cat
+                refact["risk_level"] = risk
+                refact["blast_radius"] = br
             
         # 2. Executive Summary
         summary = "Analysis completed. "
