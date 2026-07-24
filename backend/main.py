@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
 import tempfile
@@ -10,8 +11,17 @@ import uuid
 from parser_agent import ParserAgent
 from pattern_agent import PatternAgentLayerA, PatternAgentLayerB
 from refactor_agent import RefactorAgent
+from scoring_agent import ScoringAgent
 
 app = FastAPI(title="Refactor Agent API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 class AnalyzeRequest(BaseModel):
     github_url: Optional[str] = None
@@ -65,17 +75,14 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
             # Run Analysis (Agent 3: Refactor Agent)
             refactor_agent = RefactorAgent(semantic_findings)
             refactoring_suggestions = refactor_agent.generate_diffs()
+            
+            # Run Analysis (Agent 4: Scoring Agent)
+            scoring_agent = ScoringAgent(parsed_structure, deterministic_metrics, semantic_findings, refactoring_suggestions)
+            final_report = scoring_agent.generate_report()
                 
-            # Temporary success state
             jobs[job_id] = {
                 "status": "completed", 
-                "result": {
-                    "message": "Agents 1-3 completed successfully.",
-                    "parsed_files_count": len(parsed_structure.files),
-                    "metrics": deterministic_metrics,
-                    "semantic_findings": semantic_findings,
-                    "refactoring_suggestions": refactoring_suggestions
-                }
+                "result": final_report
             }
         finally:
             # Hard requirement: Repos must be deleted immediately

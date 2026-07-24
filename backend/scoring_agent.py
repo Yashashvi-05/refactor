@@ -1,0 +1,74 @@
+import os
+from typing import List, Dict, Any
+
+class ScoringAgent:
+    """
+    Agent 4 (Scoring Agent)
+    Aggregates findings into a codebase health score, ranks by real impact, and generates an executive summary.
+    """
+    def __init__(self, parsed_structure, deterministic_metrics, semantic_findings, refactoring_suggestions):
+        self.parsed_structure = parsed_structure
+        self.metrics = deterministic_metrics
+        self.semantic = semantic_findings
+        self.refactors = refactoring_suggestions
+        self.api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+
+    def generate_report(self) -> Dict[str, Any]:
+        # 1. Base Score calculation (Deterministic)
+        score = 100
+        
+        total_complexity = sum([f.get("complexity", 1) for f in self.metrics.get("files", [])])
+        file_count = len(self.parsed_structure.files) if self.parsed_structure.files else 1
+        avg_complexity = total_complexity / file_count
+        
+        if avg_complexity > 10:
+            score -= min(20, (avg_complexity - 10) * 2)
+            
+        duplicates = self.metrics.get("duplicates", [])
+        score -= min(15, len(duplicates) * 3)
+        
+        cycles = self.metrics.get("cycles", [])
+        score -= min(15, len(cycles) * 5)
+        
+        high_conf_issues = 0
+        for sf in self.semantic:
+            for issue in sf.get("findings", []):
+                if issue.get("confidence", "").lower() == "high":
+                    high_conf_issues += 1
+        score -= min(20, high_conf_issues * 4)
+        
+        score = max(0, int(score))
+        
+        # 2. Executive Summary
+        summary = "Analysis completed. "
+        if self.api_key:
+            try:
+                from anthropic import Anthropic
+                client = Anthropic(api_key=self.api_key)
+                
+                findings_summary = f"Codebase has {file_count} files, average cyclomatic complexity {avg_complexity:.1f}, {len(duplicates)} duplicated blocks, {len(cycles)} dependency cycles, and {high_conf_issues} high-confidence architectural issues flagged by the semantic layer."
+                
+                prompt = f"""
+You are the Executive Scoring Agent. Based on the following raw metrics from our analysis pipeline, write a concise, professional 2-3 sentence executive summary of the codebase health for a CTO.
+
+Metrics:
+{findings_summary}
+"""
+                response = client.messages.create(
+                    model="claude-3-haiku-20240307",
+                    max_tokens=150,
+                    temperature=0.2,
+                    messages=[{"role": "user", "content": prompt}]
+                )
+                summary = response.content[0].text.strip()
+            except Exception as e:
+                summary += f"Codebase scored {score}/100 based on structural and semantic analysis."
+        else:
+             summary += f"Codebase scored {score}/100 based on structural and semantic analysis."
+
+        return {
+            "health_score": score,
+            "executive_summary": summary,
+            "ranked_issues": self.refactors,
+            "metrics": self.metrics
+        }
