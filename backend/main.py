@@ -1,0 +1,88 @@
+from fastapi import FastAPI, HTTPException, BackgroundTasks
+from pydantic import BaseModel
+from typing import Optional
+import tempfile
+import subprocess
+import os
+import shutil
+import uuid
+
+app = FastAPI(title="Refactor Agent API")
+
+class AnalyzeRequest(BaseModel):
+    github_url: Optional[str] = None
+    snippet: Optional[str] = None
+    language: Optional[str] = None # For snippet formatting
+
+class AnalyzeResponse(BaseModel):
+    job_id: str
+    message: str
+
+# In-memory job tracking for MVP
+jobs = {}
+
+def process_analysis(job_id: str, request: AnalyzeRequest):
+    jobs[job_id] = {"status": "processing"}
+    try:
+        # Create temp directory for shallow clone / snippet
+        temp_dir = tempfile.mkdtemp(prefix=f"refactor_{job_id}_")
+        
+        try:
+            if request.github_url:
+                print(f"Cloning {request.github_url} to {temp_dir}")
+                # Shallow clone --depth 1
+                result = subprocess.run(
+                    ["git", "clone", "--depth", "1", request.github_url, temp_dir],
+                    capture_output=True, text=True
+                )
+                if result.returncode != 0:
+                    raise Exception(f"Git clone failed: {result.stderr}")
+                
+                # TODO: Run Analysis (Agent 1-4 pipeline) here
+                pass
+            elif request.snippet:
+                ext = ".txt"
+                if request.language == "python": ext = ".py"
+                elif request.language in ["js", "javascript", "ts", "typescript"]: ext = ".ts"
+                
+                snippet_path = os.path.join(temp_dir, f"snippet{ext}")
+                with open(snippet_path, "w", encoding="utf-8") as f:
+                    f.write(request.snippet)
+                
+                # TODO: Run Analysis (Agent 1-4 pipeline) here
+                pass
+            
+            # Temporary success state
+            jobs[job_id] = {"status": "completed", "result": "Input handled successfully. Pipeline pending."}
+        finally:
+            # Hard requirement: Repos must be deleted immediately
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            print(f"Cleaned up {temp_dir}")
+    except Exception as e:
+        jobs[job_id] = {"status": "failed", "error": str(e)}
+
+@app.post("/api/analyze", response_model=AnalyzeResponse)
+async def analyze(request: AnalyzeRequest, background_tasks: BackgroundTasks):
+    """
+    Accepts public GitHub URL or snippet (No auth).
+    Initiates analysis pipeline in background.
+    """
+    if not request.github_url and not request.snippet:
+        raise HTTPException(status_code=400, detail="Must provide either github_url or snippet")
+    if request.github_url and request.snippet:
+        raise HTTPException(status_code=400, detail="Provide only one: github_url or snippet")
+    
+    job_id = str(uuid.uuid4())
+    jobs[job_id] = {"status": "pending"}
+    
+    background_tasks.add_task(process_analysis, job_id, request)
+    return AnalyzeResponse(job_id=job_id, message="Analysis started")
+
+@app.get("/api/jobs/{job_id}")
+async def get_job(job_id: str):
+    """
+    Retrieves the status and result of the analysis job.
+    """
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return jobs[job_id]
