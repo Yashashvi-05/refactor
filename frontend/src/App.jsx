@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './index.css';
 
-const API_BASE = 'http://localhost:8000/api';
+const API_BASE = 'https://refactor-backend.onrender.com/api';
 
 export default function App() {
   const [mode, setMode] = useState('url'); // 'url' or 'snippet'
@@ -60,14 +60,14 @@ export default function App() {
 
   const getDownstreamDependents = (targetFilepath) => {
     if (!report?.metrics?.dependency_graph) return [];
-    
+
     const dependents = [];
     // Simplistic module resolution: base filename without extension
     const targetModule = targetFilepath.split(/[/\\]/).pop().split('.')[0];
-    
+
     for (const [filepath, imports] of Object.entries(report.metrics.dependency_graph)) {
       if (filepath === targetFilepath) continue;
-      
+
       for (const imp of imports) {
         if (imp.statement && imp.statement.includes(targetModule)) {
           dependents.push(filepath);
@@ -113,7 +113,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      
+
       if (!res.ok) {
         const data = await res.json();
         throw new Error(data.detail || 'Failed to submit');
@@ -121,7 +121,7 @@ export default function App() {
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      
+
       let buffer = '';
       let timer = setTimeout(() => {
         setError("Connection Timed Out");
@@ -133,13 +133,13 @@ export default function App() {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        
+
         clearTimeout(timer);
-        
+
         buffer += decoder.decode(value, { stream: true });
         const parts = buffer.split('\n');
         buffer = parts.pop();
-        
+
         for (const part of parts) {
           if (!part.trim()) continue;
           try {
@@ -148,7 +148,7 @@ export default function App() {
             if (data?.status) setStatus(data.status);
             if (data?.progress) setPipelineProgress(data.progress);
             if (data?.job_id) setJobId(data.job_id);
-            
+
             if (data?.status === 'completed') {
               setReport(data.result);
               if (data?.repo_url) {
@@ -219,9 +219,9 @@ export default function App() {
                 <div>Session Trend</div>
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-end', height: '24px', marginTop: '4px' }}>
                   {history.map((h, i) => (
-                    <div key={i} title={`Score: ${h.score}`} style={{ 
-                      width: '12px', 
-                      height: `${Math.max(10, (h.score / 100) * 24)}px`, 
+                    <div key={i} title={`Score: ${h.score}`} style={{
+                      width: '12px',
+                      height: `${Math.max(10, (h.score / 100) * 24)}px`,
                       background: h.job_id === jobId ? '#58d68d' : '#30363d',
                       borderRadius: '2px'
                     }}></div>
@@ -248,19 +248,19 @@ export default function App() {
             {mode === 'url' ? (
               <div className="input-group">
                 <label>Public Repository URL (Shallow clone)</label>
-                <input 
-                  type="url" 
-                  placeholder="https://github.com/user/repo" 
-                  value={repoUrl} 
-                  onChange={(e) => setRepoUrl(e.target.value)} 
-                  required 
+                <input
+                  type="url"
+                  placeholder="https://github.com/user/repo"
+                  value={repoUrl}
+                  onChange={(e) => setRepoUrl(e.target.value)}
+                  required
                 />
               </div>
             ) : (
               <div className="input-group">
                 <label>Language</label>
-                <select 
-                  value={language} 
+                <select
+                  value={language}
                   onChange={(e) => setLanguage(e.target.value)}
                   style={{ marginBottom: '15px', width: '100%', padding: '10px', borderRadius: '5px', border: '1px solid #444c56', background: '#0d1117', color: '#c9d1d9' }}
                 >
@@ -268,13 +268,13 @@ export default function App() {
                   <option value="javascript">JavaScript/TypeScript</option>
                   <option value="go">Go</option>
                 </select>
-                
+
                 <label>Raw Code Snippet</label>
-                <textarea 
-                  placeholder="Paste your code here..." 
-                  value={snippet} 
-                  onChange={(e) => setSnippet(e.target.value)} 
-                  required 
+                <textarea
+                  placeholder="Paste your code here..."
+                  value={snippet}
+                  onChange={(e) => setSnippet(e.target.value)}
+                  required
                 />
               </div>
             )}
@@ -287,7 +287,7 @@ export default function App() {
               </div>
             )}
           </form>
-          
+
           <div style={{ marginTop: '20px', textAlign: 'center', color: '#8b949e', fontSize: '0.85rem' }}>
             🔒 Trust & Privacy Indicator: Zero code stored. Zero LLM training. 100% Ephemeral.
           </div>
@@ -314,16 +314,16 @@ export default function App() {
             <h3 style={{ marginTop: 0 }}>Architectural Fitness Functions</h3>
             <p style={{ fontSize: '0.9rem', color: '#8b949e', marginBottom: '15px' }}>Enforce domain boundaries deterministically. E.g., <code>domain/ must not import infrastructure/</code></p>
             <form onSubmit={handleAddRule} style={{ display: 'flex', gap: '10px' }}>
-              <input 
-                type="text" 
-                placeholder="[source] must not import [target]" 
-                value={ruleInput} 
-                onChange={(e) => setRuleInput(e.target.value)} 
-                style={{ flex: 1 }} 
+              <input
+                type="text"
+                placeholder="[source] must not import [target]"
+                value={ruleInput}
+                onChange={(e) => setRuleInput(e.target.value)}
+                style={{ flex: 1 }}
               />
               <button type="submit" className="btn">Add Rule</button>
             </form>
-            
+
             {fitnessRules.length > 0 && (
               <ul className="issue-list" style={{ marginTop: '20px' }}>
                 {fitnessRules.map(rule => {
@@ -354,7 +354,7 @@ export default function App() {
                 }
               });
             });
-            
+
             fitnessRules.forEach(rule => {
               const violations = evaluateRule(rule);
               violations.forEach((v, i) => {
@@ -381,7 +381,7 @@ export default function App() {
               if (refact.risk_level === 'Medium') return acc + 5;
               return acc + 1;
             }, 0));
-            
+
             // Hack to update header score dynamically
             setTimeout(() => {
               const scoreEl = document.getElementById('dynamic-score-display');
@@ -408,7 +408,7 @@ export default function App() {
                       if (level === 'Critical') { color = '#f85149'; bg = '#f8514910'; }
                       if (level === 'High') { color = '#d29922'; bg = '#d2992210'; }
                       if (level === 'Medium') { color = '#e3b341'; bg = '#e3b34110'; }
-                      
+
                       return (
                         <div key={level} style={{ background: bg, border: `1px solid ${color}`, borderRadius: '8px', padding: '15px', textAlign: 'center' }}>
                           <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color }}>{count}</div>
@@ -417,7 +417,7 @@ export default function App() {
                       );
                     })}
                   </div>
-                  
+
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '15px', marginTop: '15px' }}>
                     {['Structural Complexity', 'Architectural Violations', 'Duplication', 'Dead Code'].map(cat => {
                       const count = activeIssues.filter(i => i.refact.category === cat).length;
@@ -439,13 +439,13 @@ export default function App() {
                       const isExpanded = expandedIssues.hasOwnProperty(globalIdx) ? expandedIssues[globalIdx] : isDeterministic;
                       const aiRevealedKey = `ai-reveal-${globalIdx}`;
                       const isAiRevealed = expandedIssues[aiRevealedKey];
-                      
+
                       // Risk styling
                       let riskColor = '#238636';
                       if (refact.risk_level === 'Critical') riskColor = '#f85149';
                       if (refact.risk_level === 'High') riskColor = '#d29922';
                       if (refact.risk_level === 'Medium') riskColor = '#e3b341';
-                      
+
                       return (
                         <li key={globalIdx} className="issue-item">
                           <div className="issue-header" onClick={() => toggleIssue(globalIdx)}>
@@ -453,7 +453,7 @@ export default function App() {
                               <span style={{ padding: '2px 8px', borderRadius: '12px', background: `${riskColor}20`, color: riskColor, border: `1px solid ${riskColor}`, fontSize: '0.8rem', marginRight: '10px' }}>
                                 {refact.risk_level} Risk
                               </span>
-                              {refact.issue.issue} 
+                              {refact.issue.issue}
                               {isDeterministic ? (
                                 <span style={{ fontSize: '0.8rem', color: '#58d68d', marginLeft: '10px', background: '#23863620', padding: '2px 8px', borderRadius: '12px', border: '1px solid #238636' }}>
                                   ✅ Deterministic
@@ -471,11 +471,11 @@ export default function App() {
                               {isExpanded ? '▲' : '▼'}
                             </div>
                           </div>
-                          
+
                           {isExpanded && (
                             <div className="diff-container" style={{ borderLeft: `4px solid ${isDeterministic ? '#238636' : '#30363d'}` }}>
                               <p><strong>File:</strong> {file_issue.filepath}</p>
-                              
+
                               {!isFitness && (() => {
                                 const dependents = getDownstreamDependents(file_issue.filepath);
                                 const hasBlastRadius = dependents.length > 0;
@@ -488,7 +488,7 @@ export default function App() {
                                       </strong>
                                       {hasBlastRadius && <span style={{ marginLeft: 'auto' }}>{expandedIssues[`blast-${globalIdx}`] ? '▲' : '▼'}</span>}
                                     </div>
-                                    
+
                                     {hasBlastRadius && expandedIssues[`blast-${globalIdx}`] && (
                                       <ul style={{ marginTop: '10px', color: '#8b949e', fontSize: '0.9rem', paddingLeft: '20px' }}>
                                         {dependents.map((dep, i) => (
@@ -502,7 +502,7 @@ export default function App() {
 
                               {refact.issue.description && <p><strong>Description:</strong> {refact.issue.description}</p>}
                               {refact.issue.counter_consideration && <p style={{ color: 'var(--warning)', fontSize: '0.9rem' }}><strong>Counter-consideration:</strong> {refact.issue.counter_consideration}</p>}
-                              
+
                               {refact.diff && (
                                 <>
                                   {isDeterministic ? (
@@ -531,8 +531,8 @@ export default function App() {
                                   ) : (
                                     <div style={{ marginTop: '15px' }}>
                                       {!isAiRevealed ? (
-                                        <button 
-                                          className="btn" 
+                                        <button
+                                          className="btn"
                                           style={{ background: 'transparent', borderColor: '#8a2be2', color: '#8a2be2' }}
                                           onClick={() => toggleIssue(aiRevealedKey)}
                                         >
@@ -553,7 +553,7 @@ export default function App() {
                                           <div className="explanation" style={{ color: '#e3b341' }}>
                                             <strong>AI Refactor Plan:</strong> {refact.diff.explanation}
                                           </div>
-                                          <div style={{marginTop: '15px', marginBottom: '15px'}}>
+                                          <div style={{ marginTop: '15px', marginBottom: '15px' }}>
                                             <button className="btn" style={{ background: '#d29922', color: '#000', borderColor: '#d29922' }} onClick={() => downloadPatch(file_idx, idx)}>Apply AI Refactor</button>
                                           </div>
                                           <div className="diff-block" style={{ border: '1px solid #d29922' }}>
@@ -596,7 +596,7 @@ export default function App() {
       {showModal && (
         <div className="modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <div className="card" style={{ maxWidth: '600px', width: '100%', border: '1px solid #30363d' }}>
-            <h2 style={{marginTop: 0}}>How to apply this patch</h2>
+            <h2 style={{ marginTop: 0 }}>How to apply this patch</h2>
             <p>1. Move the downloaded <code>refactor.patch</code> file to the root of your repository.</p>
             <p>2. Open your terminal in the repository root.</p>
             <p>3. Run the following command to apply the changes:</p>
