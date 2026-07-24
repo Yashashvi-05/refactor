@@ -8,7 +8,7 @@
 - [x] Before/after diff generation for top issues.
 - [x] Single-page React report (score, ranked issues, expandable diffs, summary).
 - [x] Exclusions (node_modules, vendored code, build artifacts).
-- [ ] Hotspot Analysis (complexity × git churn × ownership).
+- [x] Hotspot Analysis (complexity × git churn × ownership).
 - [ ] Deletion-Candidate Score (unused exports).
 - [ ] Architectural Fitness Functions (plain-text import rules).
 - [ ] Blast-Radius / Reverse-Dependency View.

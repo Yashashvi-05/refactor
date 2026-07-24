@@ -71,7 +71,7 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
                 raise Exception("No supported source code files (Python, JS, TS) found. Ensure the repository is valid and contains supported languages.")
             
             # Run Analysis (Agent 2: Pattern Agent - Layer A)
-            pattern_layer_a = PatternAgentLayerA(parsed_structure)
+            pattern_layer_a = PatternAgentLayerA(parsed_structure, github_url=request.github_url, temp_dir=temp_dir)
             deterministic_metrics = pattern_layer_a.analyze()
             
             # Run Analysis (Agent 2: Pattern Agent - Layer B)

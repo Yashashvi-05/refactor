@@ -1,15 +1,22 @@
 import hashlib
 from collections import defaultdict
 from typing import List, Dict, Any
+import os
+import urllib.request
+import urllib.error
+import json
+from datetime import datetime, timedelta
 
 class PatternAgentLayerA:
     """
     Agent 2 (Pattern Agent) - Layer A (Deterministic)
     Calculates cyclomatic complexity, code duplication via token hashing,
-    length metrics, and dependency cycles.
+    length metrics, dependency cycles, and Hotspot Analysis.
     """
-    def __init__(self, parsed_structure):
+    def __init__(self, parsed_structure, github_url: str = None, temp_dir: str = None):
         self.parsed_structure = parsed_structure
+        self.github_url = github_url
+        self.temp_dir = temp_dir
 
     def _calculate_complexity(self, filepath: str) -> int:
         """
@@ -109,6 +116,54 @@ class PatternAgentLayerA:
                 
         return cycles
 
+    def _extract_repo_info(self):
+        if not self.github_url: return None, None
+        parts = self.github_url.strip("/").split("/")
+        if len(parts) >= 5:
+            return parts[3], parts[4].replace(".git", "")
+        return None, None
+
+    def _fetch_git_history(self, owner: str, repo: str, rel_path: str):
+        ninety_days_ago = (datetime.utcnow() - timedelta(days=90)).isoformat() + "Z"
+        url = f"https://api.github.com/repos/{owner}/{repo}/commits?path={rel_path}&since={ninety_days_ago}"
+        
+        headers = {"User-Agent": "Refactor-Agent"}
+        req = urllib.request.Request(url, headers=headers)
+        
+        try:
+            with urllib.request.urlopen(req) as response:
+                return json.loads(response.read().decode())
+        except urllib.error.HTTPError:
+            # Graceful degradation on 403 Rate Limit or 404 Not Found
+            return None
+
+    def _analyze_hotspot(self, commits: list):
+        if not commits:
+            return None
+            
+        commit_count = len(commits)
+        authors = set()
+        for c in commits:
+            author_info = c.get("commit", {}).get("author", {})
+            authors.add(author_info.get("email") or author_info.get("name") or "unknown")
+            
+        oldest_commit = commits[-1]
+        original_author = oldest_commit.get("commit", {}).get("author", {}).get("email") or oldest_commit.get("commit", {}).get("author", {}).get("name") or "unknown"
+        
+        recent_count = max(1, commit_count // 4)
+        recent_commits = commits[:recent_count]
+        
+        original_author_active = any(
+            (c.get("commit", {}).get("author", {}).get("email") or c.get("commit", {}).get("author", {}).get("name") or "unknown") == original_author 
+            for c in recent_commits
+        )
+        
+        return {
+            "commit_count": commit_count,
+            "distinct_authors": len(authors),
+            "original_author_active": original_author_active
+        }
+
     def analyze(self) -> Dict[str, Any]:
         metrics = {
             "files": [],
@@ -116,14 +171,30 @@ class PatternAgentLayerA:
             "cycles": self._detect_cycles()
         }
         
+        owner, repo = self._extract_repo_info()
+        
         for file_struct in self.parsed_structure.files:
             comp = self._calculate_complexity(file_struct.filepath)
             length = self._calculate_length(file_struct.filepath)
-            metrics["files"].append({
+            
+            file_metric = {
                 "filepath": file_struct.filepath,
                 "complexity": comp,
                 "length": length
-            })
+            }
+            
+            if comp > 10 and owner and repo and self.temp_dir:
+                rel_path = os.path.relpath(file_struct.filepath, self.temp_dir).replace("\\", "/")
+                commits = self._fetch_git_history(owner, repo, rel_path)
+                if commits is not None:
+                    hotspot_data = self._analyze_hotspot(commits)
+                    if hotspot_data:
+                        file_metric["hotspot"] = hotspot_data
+                        
+                        if comp > 10 and hotspot_data["commit_count"] > 5 and not hotspot_data["original_author_active"]:
+                            file_metric["risk_tag"] = "Knowledge Vacuum"
+                            
+            metrics["files"].append(file_metric)
             
         return metrics
 
