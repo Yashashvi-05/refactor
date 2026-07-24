@@ -45,6 +45,26 @@ export default function App() {
     return violations;
   };
 
+  const getDownstreamDependents = (targetFilepath) => {
+    if (!report?.metrics?.dependency_graph) return [];
+    
+    const dependents = [];
+    // Simplistic module resolution: base filename without extension
+    const targetModule = targetFilepath.split(/[/\\]/).pop().split('.')[0];
+    
+    for (const [filepath, imports] of Object.entries(report.metrics.dependency_graph)) {
+      if (filepath === targetFilepath) continue;
+      
+      for (const imp of imports) {
+        if (imp.statement && imp.statement.includes(targetModule)) {
+          dependents.push(filepath);
+          break;
+        }
+      }
+    }
+    return dependents;
+  };
+
   const downloadPatch = async (fileIdx = -1, refactIdx = -1) => {
     try {
       const url = `${API_BASE}/jobs/${jobId}/patch?file_idx=${fileIdx}&refact_idx=${refactIdx}`;
@@ -289,6 +309,32 @@ export default function App() {
                         {isExpanded && (
                           <div className="diff-container">
                             <p><strong>File:</strong> {file_issue.filepath}</p>
+                            
+                            {/* Blast Radius Component */}
+                            {(() => {
+                              const dependents = getDownstreamDependents(file_issue.filepath);
+                              const hasBlastRadius = dependents.length > 0;
+                              return (
+                                <div style={{ margin: '15px 0', padding: '10px', borderRadius: '6px', border: `1px solid ${hasBlastRadius ? '#d29922' : '#238636'}`, background: '#0d1117' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', cursor: hasBlastRadius ? 'pointer' : 'default' }} onClick={() => hasBlastRadius && toggleIssue(`blast-${globalIdx}`)}>
+                                    <span style={{ marginRight: '10px', fontSize: '1.2rem' }}>{hasBlastRadius ? '⚠️' : '✅'}</span>
+                                    <strong style={{ color: hasBlastRadius ? '#d29922' : '#58d68d' }}>
+                                      {hasBlastRadius ? `Blast Radius: ${dependents.length} downstream files` : `Safe to modify (0 downstream dependencies)`}
+                                    </strong>
+                                    {hasBlastRadius && <span style={{ marginLeft: 'auto' }}>{expandedIssues[`blast-${globalIdx}`] ? '▲' : '▼'}</span>}
+                                  </div>
+                                  
+                                  {hasBlastRadius && expandedIssues[`blast-${globalIdx}`] && (
+                                    <ul style={{ marginTop: '10px', color: '#8b949e', fontSize: '0.9rem', paddingLeft: '20px' }}>
+                                      {dependents.map((dep, i) => (
+                                        <li key={i}>{dep}</li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
                             <p><strong>Description:</strong> {refact.issue.description}</p>
                             <p style={{ color: 'var(--warning)', fontSize: '0.9rem' }}><strong>Counter-consideration:</strong> {refact.issue.counter_consideration}</p>
                             
