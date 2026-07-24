@@ -126,3 +126,93 @@ class PatternAgentLayerA:
             })
             
         return metrics
+
+import os
+import json
+
+class PatternAgentLayerB:
+    """
+    Agent 2 (Pattern Agent) - Layer B (LLM-assisted)
+    Runs only on top-flagged subset from Layer A to control costs.
+    """
+    def __init__(self, layer_a_metrics):
+        self.metrics = layer_a_metrics
+        self.api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+        
+    def _select_flagged_files(self, max_files=2) -> List[str]:
+        files = self.metrics.get("files", [])
+        # Sort by complexity and length descending
+        sorted_files = sorted(files, key=lambda x: (x.get("complexity", 0), x.get("length", 0)), reverse=True)
+        return [f["filepath"] for f in sorted_files[:max_files]]
+
+    def analyze(self) -> List[Dict[str, Any]]:
+        flagged_files = self._select_flagged_files(max_files=2)
+        llm_findings = []
+        
+        if not flagged_files:
+            return []
+            
+        if not self.api_key:
+            # Data Integrity Rule: Never fabricate findings.
+            return [{"error": "ANTHROPIC_API_KEY not configured. Semantic scan skipped gracefully."}]
+            
+        try:
+            from anthropic import Anthropic
+            client = Anthropic(api_key=self.api_key)
+        except ImportError:
+            return [{"error": "Anthropic library not installed."}]
+        
+        for filepath in flagged_files:
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                    
+                if len(content) > 15000:
+                    content = content[:15000] + "\n...[TRUNCATED FOR COST CONTROL]"
+
+                prompt = f"""
+Analyze the following code for:
+1. God classes
+2. Misleading names
+3. Architectural leaks
+
+Code:
+```
+{content}
+```
+
+You MUST output your response as a JSON array of objects.
+Each object must have:
+- "issue": a short title
+- "description": plain-language explanation
+- "confidence": a string like "High", "Medium", or "Low"
+- "counter_consideration": why this pattern might be intentional or acceptable in this context.
+
+Return ONLY the raw JSON array.
+"""
+                response = client.messages.create(
+                    model="claude-3-haiku-20240307",
+                    max_tokens=1024,
+                    temperature=0.2,
+                    messages=[{"role": "user", "content": prompt}]
+                )
+                
+                response_text = response.content[0].text
+                if "```json" in response_text:
+                    response_text = response_text.split("```json")[1].split("```")[0]
+                elif "```" in response_text:
+                    response_text = response_text.split("```")[1].split("```")[0]
+                    
+                findings = json.loads(response_text)
+                llm_findings.append({
+                    "filepath": filepath,
+                    "findings": findings
+                })
+            except Exception as e:
+                # Graceful failure when API cap is hit or other error
+                llm_findings.append({
+                    "filepath": filepath,
+                    "error": f"LLM Analysis failed gracefully: {str(e)}"
+                })
+                 
+        return llm_findings

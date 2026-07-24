@@ -4,7 +4,7 @@
 - [x] Input handling: Public GitHub URL or snippet (No auth).
 - [x] Tree-sitter integration for Python and JS/TS.
 - [x] Deterministic metrics (complexity, duplication, cycles).
-- [ ] Cost-controlled LLM semantic scan (only on flagged files).
+- [x] Cost-controlled LLM semantic scan (only on flagged files).
 - [ ] Before/after diff generation for top issues.
 - [ ] Single-page React report (score, ranked issues, expandable diffs, summary).
 - [x] Exclusions (node_modules, vendored code, build artifacts).
