@@ -371,6 +371,13 @@ export default function App() {
                                         <div style={{ background: '#d29922', color: '#000', padding: '10px', borderRadius: '4px', marginBottom: '15px', fontWeight: 'bold' }}>
                                           ⚠️ Unverified AI Suggestion — requires human review and test coverage before applying.
                                         </div>
+                                        <div style={{ marginBottom: '15px', display: 'flex', alignItems: 'center' }}>
+                                          <strong style={{ color: '#e3b341', marginRight: '10px' }}>Correctness Confidence:</strong>
+                                          <div style={{ flex: 1, background: '#30363d', height: '10px', borderRadius: '5px', overflow: 'hidden' }} title="Score based on AST syntax validation and AI semantic review (not unit tests)">
+                                            <div style={{ width: `${refact.diff.correctness_score || 0}%`, background: (refact.diff.correctness_score || 0) > 80 ? '#58d68d' : (refact.diff.correctness_score || 0) > 50 ? '#d29922' : '#f85149', height: '100%' }}></div>
+                                          </div>
+                                          <span style={{ marginLeft: '10px', fontSize: '0.9rem', color: '#8b949e' }} title="Score based on AST syntax validation and AI semantic review (not unit tests)">{refact.diff.correctness_score || 0}%</span>
+                                        </div>
                                         <div className="explanation" style={{ color: '#e3b341' }}>
                                           <strong>AI Refactor Plan:</strong> {refact.diff.explanation}
                                         </div>

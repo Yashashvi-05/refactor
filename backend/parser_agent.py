@@ -153,6 +153,27 @@ class ParserAgent:
             syntax_errors=syntax_errors
         )
 
+    def parse_string(self, content: str, filepath: str) -> int:
+        """Parses an in-memory string and returns the number of AST syntax errors."""
+        lang, lang_name = self._get_language(filepath)
+        if not lang:
+            return 0
+            
+        parser = Parser()
+        parser.set_language(lang)
+        source_bytes = content.encode('utf8')
+        tree = parser.parse(source_bytes)
+        
+        syntax_errors = 0
+        queue = [tree.root_node]
+        while queue:
+            node = queue.pop(0)
+            if node.type == 'ERROR' or getattr(node, 'is_missing', False):
+                syntax_errors += 1
+            queue.extend(node.children)
+            
+        return syntax_errors
+
     def analyze_directory(self, root_dir: str) -> ParsedStructure:
         # Handling exclusions (MVP feature)
         ignore_dirs = {'.git', 'node_modules', 'venv', 'env', '__pycache__', 'dist', 'build', 'vendor'}

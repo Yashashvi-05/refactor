@@ -13,7 +13,7 @@
 - [x] Architectural Fitness Functions (plain-text import rules).
 - [x] Blast-Radius / Reverse-Dependency View.
 - [x] Diff Tiering UI (Deterministic default vs. LLM opt-in with warnings).
-- [ ] Patch Correctness Score implementation.
+- [x] Patch Correctness Score implementation.
 - [ ] Risk Matrix UI (replacing single-score focus).
 
 ## Stretch Features

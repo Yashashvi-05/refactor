@@ -85,6 +85,35 @@ Return ONLY the raw JSON object.
                 diff_data = json.loads(response_text.strip())
                 diff_data["source"] = "llm"
                 
+                correctness_score = 0
+                before = diff_data.get("before_snippet", "")
+                after = diff_data.get("after_snippet", "")
+                
+                if before and before in content:
+                    patched_content = content.replace(before, after, 1)
+                    try:
+                        from parser_agent import ParserAgent
+                        p_agent = ParserAgent()
+                        if p_agent.parse_string(patched_content, filepath) == 0:
+                            correctness_score += 50
+                    except Exception:
+                        pass
+                
+                try:
+                    intent_prompt = f"Analyze this refactor. Does it preserve the core functional intent and return types?\nOriginal:\n{before}\n\nRefactored:\n{after}\n\nRespond with ONLY an integer from 0 to 50 representing confidence."
+                    intent_res = client.messages.create(
+                        model="claude-3-haiku-20240307",
+                        max_tokens=10,
+                        temperature=0.0,
+                        messages=[{"role": "user", "content": intent_prompt}]
+                    )
+                    intent_val = int(intent_res.content[0].text.strip())
+                    correctness_score += min(50, max(0, intent_val))
+                except Exception:
+                    correctness_score += 25
+                    
+                diff_data["correctness_score"] = correctness_score
+                
                 # Combine the issue with the proposed diff
                 file_refactors.append({
                     "issue": target_issue,
