@@ -12,7 +12,7 @@
 - [x] Deletion-Candidate Score (unused exports).
 - [x] Architectural Fitness Functions (plain-text import rules).
 - [x] Blast-Radius / Reverse-Dependency View.
-- [ ] Diff Tiering UI (Deterministic default vs. LLM opt-in with warnings).
+- [x] Diff Tiering UI (Deterministic default vs. LLM opt-in with warnings).
 - [ ] Patch Correctness Score implementation.
 - [ ] Risk Matrix UI (replacing single-score focus).
 

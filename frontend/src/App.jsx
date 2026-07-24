@@ -220,24 +220,7 @@ export default function App() {
             })()}
           </div>
 
-          {report.metrics?.deletion_candidates?.length > 0 && (
-            <>
-              <h3>Safe to Delete (Dead Code)</h3>
-              <ul className="issue-list" style={{ marginBottom: '30px' }}>
-                {report.metrics.deletion_candidates.map((cand, idx) => (
-                  <li key={idx} className="issue-item" style={{ padding: '15px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center' }}>
-                      <span style={{ fontSize: '1.2rem', marginRight: '15px' }}>🗑️</span>
-                      <div>
-                        <strong>{cand.name}</strong> 
-                        <p style={{ margin: '5px 0 0 0', fontSize: '0.9rem', color: '#8b949e' }}>Unused export found in <code>{cand.filepath}</code> at line {cand.line}</p>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+
 
           {/* Architectural Fitness Functions */}
           <div className="card" style={{ marginBottom: '30px' }}>
@@ -293,7 +276,12 @@ export default function App() {
                 <div key={file_idx}>
                   {file_issue.refactors?.map((refact, idx) => {
                     const globalIdx = `${file_idx}-${idx}`;
-                    const isExpanded = expandedIssues[globalIdx];
+                    const isDeterministic = refact.diff?.source === 'deterministic';
+                    const isExpanded = expandedIssues.hasOwnProperty(globalIdx) ? expandedIssues[globalIdx] : isDeterministic;
+                    
+                    const aiRevealedKey = `ai-reveal-${globalIdx}`;
+                    const isAiRevealed = expandedIssues[aiRevealedKey];
+                    
                     return (
                       <li key={globalIdx} className="issue-item">
                         <div className="issue-header" onClick={() => toggleIssue(globalIdx)}>
@@ -302,12 +290,21 @@ export default function App() {
                             <span style={{ fontSize: '0.8rem', color: '#8b949e', marginLeft: '10px', background: '#30363d', padding: '2px 8px', borderRadius: '12px' }}>
                               {refact.issue.confidence} Confidence
                             </span>
+                            {isDeterministic ? (
+                              <span style={{ fontSize: '0.8rem', color: '#58d68d', marginLeft: '10px', background: '#23863620', padding: '2px 8px', borderRadius: '12px', border: '1px solid #238636' }}>
+                                ✅ Deterministic
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '0.8rem', color: '#d29922', marginLeft: '10px', background: '#d2992220', padding: '2px 8px', borderRadius: '12px', border: '1px solid #d29922' }}>
+                                ✨ AI Suggested
+                              </span>
+                            )}
                           </div>
                           <div>{isExpanded ? '▲' : '▼'}</div>
                         </div>
                         
                         {isExpanded && (
-                          <div className="diff-container">
+                          <div className="diff-container" style={{ borderLeft: isDeterministic ? '4px solid #238636' : '4px solid #30363d' }}>
                             <p><strong>File:</strong> {file_issue.filepath}</p>
                             
                             {/* Blast Radius Component */}
@@ -340,22 +337,60 @@ export default function App() {
                             
                             {refact.diff && (
                               <>
-                                <div className="explanation">
-                                  <strong>Refactor Plan:</strong> {refact.diff.explanation}
-                                </div>
-                                <div style={{marginTop: '15px', marginBottom: '15px'}}>
-                                  <button className="btn" onClick={() => downloadPatch(file_idx, idx)}>Apply this Refactor</button>
-                                </div>
-                                <div className="diff-block">
-                                  <div className="diff-side diff-before">
-                                    <div className="diff-side-title">Before</div>
-                                    <pre>{refact.diff.before_snippet}</pre>
+                                {isDeterministic ? (
+                                  <div style={{ marginTop: '15px' }}>
+                                    <div style={{ background: '#23863620', color: '#58d68d', padding: '10px', borderRadius: '6px', marginBottom: '15px', border: '1px solid #238636' }}>
+                                      ✅ <strong>Deterministic Fix:</strong> {refact.diff.explanation}
+                                    </div>
+                                    <div style={{ marginBottom: '15px' }}>
+                                      <button className="btn" onClick={() => downloadPatch(file_idx, idx)}>Apply this Refactor</button>
+                                    </div>
+                                    <div className="diff-block" style={{ border: '1px solid #238636' }}>
+                                      <div className="diff-side diff-before">
+                                        <div className="diff-side-title">Before</div>
+                                        <pre>{refact.diff.before_snippet}</pre>
+                                      </div>
+                                      <div className="diff-side diff-after">
+                                        <div className="diff-side-title">After</div>
+                                        <pre>{refact.diff.after_snippet}</pre>
+                                      </div>
+                                    </div>
                                   </div>
-                                  <div className="diff-side diff-after">
-                                    <div className="diff-side-title">After</div>
-                                    <pre>{refact.diff.after_snippet}</pre>
+                                ) : (
+                                  <div style={{ marginTop: '15px' }}>
+                                    {!isAiRevealed ? (
+                                      <button 
+                                        className="btn" 
+                                        style={{ background: 'transparent', borderColor: '#8a2be2', color: '#8a2be2' }}
+                                        onClick={() => toggleIssue(aiRevealedKey)}
+                                      >
+                                        ✨ Generate AI Diff (Experimental)
+                                      </button>
+                                    ) : (
+                                      <div style={{ border: '1px solid #d29922', borderRadius: '6px', padding: '15px', background: '#d2992205' }}>
+                                        <div style={{ background: '#d29922', color: '#000', padding: '10px', borderRadius: '4px', marginBottom: '15px', fontWeight: 'bold' }}>
+                                          ⚠️ Unverified AI Suggestion — requires human review and test coverage before applying.
+                                        </div>
+                                        <div className="explanation" style={{ color: '#e3b341' }}>
+                                          <strong>AI Refactor Plan:</strong> {refact.diff.explanation}
+                                        </div>
+                                        <div style={{marginTop: '15px', marginBottom: '15px'}}>
+                                          <button className="btn" style={{ background: '#d29922', color: '#000', borderColor: '#d29922' }} onClick={() => downloadPatch(file_idx, idx)}>Apply AI Refactor</button>
+                                        </div>
+                                        <div className="diff-block" style={{ border: '1px solid #d29922' }}>
+                                          <div className="diff-side diff-before">
+                                            <div className="diff-side-title">Before</div>
+                                            <pre>{refact.diff.before_snippet}</pre>
+                                          </div>
+                                          <div className="diff-side diff-after">
+                                            <div className="diff-side-title">After</div>
+                                            <pre>{refact.diff.after_snippet}</pre>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )}
                                   </div>
-                                </div>
+                                )}
                               </>
                             )}
                           </div>

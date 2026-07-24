@@ -83,6 +83,7 @@ Return ONLY the raw JSON object.
                     response_text = response_text.split("```")[1].split("```")[0]
                     
                 diff_data = json.loads(response_text.strip())
+                diff_data["source"] = "llm"
                 
                 # Combine the issue with the proposed diff
                 file_refactors.append({

@@ -44,6 +44,26 @@ class ScoringAgent:
         
         score = max(0, int(score))
         
+        # Inject deterministic diffs for deletion candidates
+        for cand in self.metrics.get("deletion_candidates", []):
+            self.refactors.insert(0, {
+                "filepath": cand.get("filepath", "Unknown"),
+                "refactors": [{
+                    "issue": {
+                        "issue": f"Dead Code: Unused Export '{cand['name']}'",
+                        "description": f"The exported entity '{cand['name']}' is never imported or used anywhere in the repository.",
+                        "confidence": "High",
+                        "counter_consideration": "May be intended for external package consumers."
+                    },
+                    "diff": {
+                        "source": "deterministic",
+                        "explanation": f"Remove the unused export '{cand['name']}' to reduce dead code and improve maintainability.",
+                        "before_snippet": f"// Definition of {cand['name']} (Line {cand.get('line', '?')})",
+                        "after_snippet": "// (Removed)"
+                    }
+                }]
+            })
+            
         # 2. Executive Summary
         summary = "Analysis completed. "
         if self.api_key:
