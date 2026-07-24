@@ -154,14 +154,23 @@ export default function App() {
                 <span className="score-value">{report.health_score}</span>
               </div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-               <p style={{fontSize: '0.9rem', color: '#8b949e', margin: 0}}>Analyzed {report.metrics?.files?.length || 0} files. Found {report.metrics?.duplicates?.length || 0} duplicate blocks and {report.metrics?.cycles?.length || 0} dependency cycles.</p>
-               <button className="btn" onClick={() => downloadPatch(-1, -1)}>Download All as Patch</button>
-            </div>
+            
+            {/* Compute whether there are actual refactors */}
+            {(() => {
+              const hasRefactors = report.ranked_issues?.some(issue => issue.refactors && issue.refactors.length > 0);
+              return (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                   <p style={{fontSize: '0.9rem', color: '#8b949e', margin: 0}}>Analyzed {report.metrics?.files?.length || 0} files. Found {report.metrics?.duplicates?.length || 0} duplicate blocks and {report.metrics?.cycles?.length || 0} dependency cycles.</p>
+                   {hasRefactors && (
+                     <button className="btn" onClick={() => downloadPatch(-1, -1)}>Download All as Patch</button>
+                   )}
+                </div>
+              );
+            })()}
           </div>
 
           <h3>Ranked Actionable Issues & Refactors</h3>
-          {report.ranked_issues && report.ranked_issues.length > 0 ? (
+          {report.ranked_issues?.some(issue => issue.refactors && issue.refactors.length > 0) ? (
             <ul className="issue-list">
               {report.ranked_issues.map((file_issue, file_idx) => (
                 <div key={file_idx}>
@@ -216,7 +225,8 @@ export default function App() {
             </ul>
           ) : (
             <div className="card" style={{ textAlign: 'center', padding: '40px' }}>
-              <p>No critical refactoring suggestions found.</p>
+              <h2 style={{ fontSize: '2rem', marginBottom: '10px' }}>🎉 No refactoring needed!</h2>
+              <p>Your code passed all structural checks and looks great.</p>
             </div>
           )}
           
