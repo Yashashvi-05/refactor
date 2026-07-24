@@ -169,6 +169,25 @@ export default function App() {
             })()}
           </div>
 
+          {report.metrics?.deletion_candidates?.length > 0 && (
+            <>
+              <h3>Safe to Delete (Dead Code)</h3>
+              <ul className="issue-list" style={{ marginBottom: '30px' }}>
+                {report.metrics.deletion_candidates.map((cand, idx) => (
+                  <li key={idx} className="issue-item" style={{ padding: '15px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center' }}>
+                      <span style={{ fontSize: '1.2rem', marginRight: '15px' }}>🗑️</span>
+                      <div>
+                        <strong>{cand.name}</strong> 
+                        <p style={{ margin: '5px 0 0 0', fontSize: '0.9rem', color: '#8b949e' }}>Unused export found in <code>{cand.filepath}</code> at line {cand.line}</p>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
           <h3>Ranked Actionable Issues & Refactors</h3>
           {report.ranked_issues?.some(issue => issue.refactors && issue.refactors.length > 0) ? (
             <ul className="issue-list">

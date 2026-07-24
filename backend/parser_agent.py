@@ -21,6 +21,7 @@ class FileStructure(BaseModel):
     classes: List[str]
     functions: List[str]
     imports: List[str]
+    exports: List[Dict[str, Any]] = []
     syntax_errors: int = 0
 
 class ParsedStructure(BaseModel):
@@ -42,16 +43,23 @@ class ParserAgent:
         classes = []
         functions = []
         imports = []
+        exports = []
         
         def traverse(node):
             if node.type == 'class_definition':
                 name_node = node.child_by_field_name('name')
                 if name_node:
-                    classes.append(source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8'))
+                    name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
+                    classes.append(name)
+                    if getattr(node.parent, 'type', None) == 'module' and not name.startswith('_'):
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
             elif node.type == 'function_definition':
                 name_node = node.child_by_field_name('name')
                 if name_node:
-                    functions.append(source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8'))
+                    name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
+                    functions.append(name)
+                    if getattr(node.parent, 'type', None) == 'module' and not name.startswith('_'):
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
             elif node.type in ['import_statement', 'import_from_statement']:
                 imports.append(source_bytes[node.start_byte:node.end_byte].decode('utf8').strip())
             
@@ -59,22 +67,36 @@ class ParserAgent:
                 traverse(child)
 
         traverse(root_node)
-        return classes, functions, imports
+        return classes, functions, imports, exports
 
     def _extract_js_ts(self, root_node, source_bytes) -> tuple:
         classes = []
         functions = []
         imports = []
+        exports = []
         
         def traverse(node):
             if node.type == 'class_declaration':
                 name_node = node.child_by_field_name('name')
                 if name_node:
-                    classes.append(source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8'))
+                    name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
+                    classes.append(name)
+                    if getattr(node.parent, 'type', None) == 'export_statement':
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
             elif node.type in ['function_declaration', 'method_definition']:
                 name_node = node.child_by_field_name('name')
                 if name_node:
-                    functions.append(source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8'))
+                    name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
+                    functions.append(name)
+                    if getattr(node.parent, 'type', None) == 'export_statement':
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+            elif node.type == 'lexical_declaration' and getattr(node.parent, 'type', None) == 'export_statement':
+                for child in node.children:
+                    if child.type == 'variable_declarator':
+                        name_node = child.child_by_field_name('name')
+                        if name_node:
+                            name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
+                            exports.append({"name": name, "line": name_node.start_point[0] + 1})
             elif node.type == 'import_statement':
                 imports.append(source_bytes[node.start_byte:node.end_byte].decode('utf8').strip())
             
@@ -82,7 +104,7 @@ class ParserAgent:
                 traverse(child)
                 
         traverse(root_node)
-        return classes, functions, imports
+        return classes, functions, imports, exports
 
     def parse_file(self, filepath: str) -> FileStructure:
         lang, lang_name = self._get_language(filepath)
@@ -104,9 +126,9 @@ class ParserAgent:
         tree = parser.parse(source_bytes)
         
         if lang_name == "python":
-            classes, functions, imports = self._extract_python(tree.root_node, source_bytes)
+            classes, functions, imports, exports = self._extract_python(tree.root_node, source_bytes)
         else:
-            classes, functions, imports = self._extract_js_ts(tree.root_node, source_bytes)
+            classes, functions, imports, exports = self._extract_js_ts(tree.root_node, source_bytes)
             
         syntax_errors = 0
         queue = [tree.root_node]
@@ -121,6 +143,7 @@ class ParserAgent:
             classes=classes,
             functions=functions,
             imports=imports,
+            exports=exports,
             syntax_errors=syntax_errors
         )
 

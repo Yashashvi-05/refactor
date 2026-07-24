@@ -116,6 +116,51 @@ class PatternAgentLayerA:
                 
         return cycles
 
+    def _detect_deletion_candidates(self) -> List[Dict]:
+        import re
+        deletion_candidates = []
+        all_exports = []
+        
+        for file_struct in self.parsed_structure.files:
+            for exp in getattr(file_struct, 'exports', []):
+                all_exports.append({
+                    "name": exp["name"],
+                    "line": exp["line"],
+                    "filepath": file_struct.filepath
+                })
+                
+        file_contents = {}
+        for file_struct in self.parsed_structure.files:
+            try:
+                with open(file_struct.filepath, 'r', encoding='utf-8') as f:
+                    file_contents[file_struct.filepath] = f.read()
+            except Exception:
+                pass
+                
+        for exp in all_exports:
+            name = exp["name"]
+            # Exclude very common entrypoints, configs, hooks, or dunders
+            if name in ['main', 'index', 'App', 'config', 'default'] or name.startswith('__') or name.startswith('use'):
+                continue
+                
+            pattern = re.compile(rf'\b{name}\b')
+            usage_count = 0
+            
+            for filepath, content in file_contents.items():
+                matches = len(pattern.findall(content))
+                usage_count += matches
+                
+            # usage_count == 1 means it is only seen at its own definition line!
+            if usage_count <= 1:
+                rel_path = os.path.relpath(exp["filepath"], self.temp_dir).replace("\\", "/") if getattr(self, 'temp_dir', None) else exp["filepath"]
+                deletion_candidates.append({
+                    "name": name,
+                    "filepath": rel_path,
+                    "line": exp["line"]
+                })
+                
+        return deletion_candidates
+
     def _extract_repo_info(self):
         if not self.github_url: return None, None
         parts = self.github_url.strip("/").split("/")
@@ -168,7 +213,8 @@ class PatternAgentLayerA:
         metrics = {
             "files": [],
             "duplicates": self._detect_duplicates(),
-            "cycles": self._detect_cycles()
+            "cycles": self._detect_cycles(),
+            "deletion_candidates": self._detect_deletion_candidates()
         }
         
         owner, repo = self._extract_repo_info()
