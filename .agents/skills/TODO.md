@@ -5,7 +5,7 @@
 - [x] Tree-sitter integration for Python and JS/TS.
 - [x] Deterministic metrics (complexity, duplication, cycles).
 - [x] Cost-controlled LLM semantic scan (only on flagged files).
-- [ ] Before/after diff generation for top issues.
+- [x] Before/after diff generation for top issues.
 - [ ] Single-page React report (score, ranked issues, expandable diffs, summary).
 - [x] Exclusions (node_modules, vendored code, build artifacts).
 
