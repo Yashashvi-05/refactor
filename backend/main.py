@@ -43,6 +43,9 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
         
         try:
             if request.github_url:
+                if not request.github_url.startswith("https://github.com/") or request.github_url.strip("/").count("/") < 4:
+                    raise Exception("Invalid GitHub URL. Must be in the format https://github.com/owner/repo")
+                
                 print(f"Cloning {request.github_url} to {temp_dir}")
                 # Shallow clone --depth 1
                 result = subprocess.run(
@@ -63,6 +66,9 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
             # Run Analysis (Agent 1: Parser Agent)
             parser = ParserAgent()
             parsed_structure = parser.analyze_directory(temp_dir)
+            
+            if len(parsed_structure.files) == 0:
+                raise Exception("No supported source code files (Python, JS, TS) found. Ensure the repository is valid and contains supported languages.")
             
             # Run Analysis (Agent 2: Pattern Agent - Layer A)
             pattern_layer_a = PatternAgentLayerA(parsed_structure)
