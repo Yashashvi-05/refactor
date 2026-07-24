@@ -122,3 +122,71 @@ async def get_job(job_id: str):
     if job_id not in jobs:
         raise HTTPException(status_code=404, detail="Job not found")
     return jobs[job_id]
+
+import difflib
+import re
+from fastapi.responses import PlainTextResponse
+
+@app.get("/api/jobs/{job_id}/patch")
+async def get_patch(job_id: str, file_idx: int = -1, refact_idx: int = -1):
+    """
+    Returns a .patch file containing the refactor diff(s).
+    """
+    if job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+        
+    job = jobs[job_id]
+    if job.get("status") != "completed":
+        raise HTTPException(status_code=400, detail="Job not completed")
+        
+    ranked_issues = job["result"].get("ranked_issues", [])
+    
+    def get_relative_path(abs_path: str) -> str:
+        pattern = rf"refactor_{job_id}_[^\/\\]+[\/\\](.*)"
+        match = re.search(pattern, abs_path)
+        if match:
+            return match.group(1).replace("\\", "/")
+        return abs_path.replace("\\", "/").split("/")[-1]
+        
+    patch_lines = []
+    
+    def add_patch(refact, filepath):
+        rel_path = get_relative_path(filepath)
+        diff_data = refact.get("diff")
+        if not diff_data: return
+        
+        before = diff_data.get("before_snippet", "")
+        after = diff_data.get("after_snippet", "")
+        
+        before_lines = [line + '\n' for line in before.splitlines()]
+        after_lines = [line + '\n' for line in after.splitlines()]
+        
+        diff = list(difflib.unified_diff(
+            before_lines,
+            after_lines,
+            fromfile=f"a/{rel_path}",
+            tofile=f"b/{rel_path}",
+            n=3
+        ))
+        if diff:
+            patch_lines.extend(diff)
+            patch_lines.append("\n")
+
+    if file_idx != -1 and refact_idx != -1:
+        try:
+            f_issue = ranked_issues[file_idx]
+            refact = f_issue["refactors"][refact_idx]
+            add_patch(refact, f_issue.get("filepath", ""))
+        except IndexError:
+            raise HTTPException(status_code=404, detail="Refactor not found")
+    else:
+        for f_issue in ranked_issues:
+            filepath = f_issue.get("filepath", "")
+            for r in f_issue.get("refactors", []):
+                add_patch(r, filepath)
+                
+    if not patch_lines:
+        patch_lines.append("No diffs generated.")
+        
+    patch_text = "".join(patch_lines)
+    return PlainTextResponse(patch_text, media_type="text/x-patch", headers={"Content-Disposition": f"attachment; filename=refactor.patch"})

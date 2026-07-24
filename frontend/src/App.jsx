@@ -12,6 +12,27 @@ export default function App() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState(null);
   const [expandedIssues, setExpandedIssues] = useState({});
+  const [showModal, setShowModal] = useState(false);
+
+  const downloadPatch = async (fileIdx = -1, refactIdx = -1) => {
+    try {
+      const url = `${API_BASE}/jobs/${jobId}/patch?file_idx=${fileIdx}&refact_idx=${refactIdx}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Failed to generate patch");
+      const blob = await res.blob();
+      const objectUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.setAttribute('download', 'refactor.patch');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setShowModal(true);
+    } catch (e) {
+      console.error(e);
+      alert("Error downloading patch");
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -133,8 +154,9 @@ export default function App() {
                 <span className="score-value">{report.health_score}</span>
               </div>
             </div>
-            <div>
-               <p style={{fontSize: '0.9rem', color: '#8b949e'}}>Analyzed {report.metrics?.files?.length || 0} files. Found {report.metrics?.duplicates?.length || 0} duplicate blocks and {report.metrics?.cycles?.length || 0} dependency cycles.</p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+               <p style={{fontSize: '0.9rem', color: '#8b949e', margin: 0}}>Analyzed {report.metrics?.files?.length || 0} files. Found {report.metrics?.duplicates?.length || 0} duplicate blocks and {report.metrics?.cycles?.length || 0} dependency cycles.</p>
+               <button className="btn" onClick={() => downloadPatch(-1, -1)}>Download All as Patch</button>
             </div>
           </div>
 
@@ -169,6 +191,9 @@ export default function App() {
                                 <div className="explanation">
                                   <strong>Refactor Plan:</strong> {refact.diff.explanation}
                                 </div>
+                                <div style={{marginTop: '15px', marginBottom: '15px'}}>
+                                  <button className="btn" onClick={() => downloadPatch(file_idx, idx)}>Apply this Refactor</button>
+                                </div>
                                 <div className="diff-block">
                                   <div className="diff-side diff-before">
                                     <div className="diff-side-title">Before</div>
@@ -198,6 +223,22 @@ export default function App() {
           <button className="btn" style={{ width: '100%', marginTop: '20px' }} onClick={() => setReport(null)}>
             Run Another Analysis
           </button>
+        </div>
+      )}
+
+      {showModal && (
+        <div className="modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div className="card" style={{ maxWidth: '600px', width: '100%', border: '1px solid #30363d' }}>
+            <h2 style={{marginTop: 0}}>How to apply this patch</h2>
+            <p>1. Move the downloaded <code>refactor.patch</code> file to the root of your repository.</p>
+            <p>2. Open your terminal in the repository root.</p>
+            <p>3. Run the following command to apply the changes:</p>
+            <pre style={{ background: '#0d1117', padding: '15px', borderRadius: '8px', color: '#58d68d', border: '1px solid #30363d' }}>
+              git apply refactor.patch
+            </pre>
+            <p style={{ fontSize: '0.9rem', color: '#8b949e' }}>Note: If you have conflicting local changes, you can use <code>git apply --3way refactor.patch</code> or <code>git apply --reject refactor.patch</code>.</p>
+            <button className="btn" style={{ width: '100%', marginTop: '20px' }} onClick={() => setShowModal(false)}>Got it</button>
+          </div>
         </div>
       )}
     </div>

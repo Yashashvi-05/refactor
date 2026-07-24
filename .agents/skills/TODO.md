@@ -13,7 +13,7 @@
 - [ ] Go, Java, and Rust support.
 - [ ] Multi-repo architectural drift detection.
 - [ ] Health tracking over time (same repo re-runs).
-- [ ] Downloadable patch file/draft PR.
+- [x] Downloadable patch file/draft PR.
 - [ ] PDF export for executive summary.
 - [ ] CI/CD GitHub action integration.
 
