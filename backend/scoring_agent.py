@@ -37,6 +37,11 @@ class ScoringAgent:
                     high_conf_issues += 1
         score -= min(20, high_conf_issues * 4)
         
+        # Deduct heavily for syntax errors (e.g. invalid code pasted into snippet)
+        total_syntax_errors = sum([getattr(f, 'syntax_errors', 0) for f in self.parsed_structure.files])
+        if total_syntax_errors > 0:
+            score -= min(100, total_syntax_errors * 10)
+        
         score = max(0, int(score))
         
         # 2. Executive Summary

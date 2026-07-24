@@ -21,6 +21,7 @@ class FileStructure(BaseModel):
     classes: List[str]
     functions: List[str]
     imports: List[str]
+    syntax_errors: int = 0
 
 class ParsedStructure(BaseModel):
     files: List[FileStructure]
@@ -107,11 +108,20 @@ class ParserAgent:
         else:
             classes, functions, imports = self._extract_js_ts(tree.root_node, source_bytes)
             
+        syntax_errors = 0
+        queue = [tree.root_node]
+        while queue:
+            node = queue.pop(0)
+            if node.type == 'ERROR' or node.is_missing:
+                syntax_errors += 1
+            queue.extend(node.children)
+            
         return FileStructure(
             filepath=filepath,
             classes=classes,
             functions=functions,
-            imports=imports
+            imports=imports,
+            syntax_errors=syntax_errors
         )
 
     def analyze_directory(self, root_dir: str) -> ParsedStructure:
