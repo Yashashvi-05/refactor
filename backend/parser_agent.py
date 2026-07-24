@@ -2,21 +2,30 @@ import os
 from pydantic import BaseModel
 from typing import List, Dict, Any
 
+from tree_sitter import Language, Parser
+
 try:
-    from tree_sitter import Language, Parser
     import tree_sitter_python as tspython
-    import tree_sitter_javascript as tsjavascript
-    import tree_sitter_typescript as tstypescript
-    import tree_sitter_go as tsgo
-    
     PY_LANGUAGE = Language(tspython.language())
-    JS_LANGUAGE = Language(tsjavascript.language())
-    TS_LANGUAGE = Language(tstypescript.language_typescript())
-    GO_LANGUAGE = Language(tsgo.language())
 except ImportError:
     PY_LANGUAGE = None
+
+try:
+    import tree_sitter_javascript as tsjavascript
+    JS_LANGUAGE = Language(tsjavascript.language())
+except ImportError:
     JS_LANGUAGE = None
+
+try:
+    import tree_sitter_typescript as tstypescript
+    TS_LANGUAGE = Language(tstypescript.language_typescript())
+except ImportError:
     TS_LANGUAGE = None
+
+try:
+    import tree_sitter_go as tsgo
+    GO_LANGUAGE = Language(tsgo.language())
+except ImportError:
     GO_LANGUAGE = None
 
 class FileStructure(BaseModel):
