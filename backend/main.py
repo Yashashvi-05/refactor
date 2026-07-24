@@ -7,6 +7,8 @@ import os
 import shutil
 import uuid
 
+from parser_agent import ParserAgent
+
 app = FastAPI(title="Refactor Agent API")
 
 class AnalyzeRequest(BaseModel):
@@ -37,9 +39,6 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
                 )
                 if result.returncode != 0:
                     raise Exception(f"Git clone failed: {result.stderr}")
-                
-                # TODO: Run Analysis (Agent 1-4 pipeline) here
-                pass
             elif request.snippet:
                 ext = ".txt"
                 if request.language == "python": ext = ".py"
@@ -48,12 +47,19 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
                 snippet_path = os.path.join(temp_dir, f"snippet{ext}")
                 with open(snippet_path, "w", encoding="utf-8") as f:
                     f.write(request.snippet)
-                
-                # TODO: Run Analysis (Agent 1-4 pipeline) here
-                pass
             
+            # Run Analysis (Agent 1: Parser Agent)
+            parser = ParserAgent()
+            parsed_structure = parser.analyze_directory(temp_dir)
+                
             # Temporary success state
-            jobs[job_id] = {"status": "completed", "result": "Input handled successfully. Pipeline pending."}
+            jobs[job_id] = {
+                "status": "completed", 
+                "result": {
+                    "message": "Parser Agent completed successfully.",
+                    "parsed_files_count": len(parsed_structure.files)
+                }
+            }
         finally:
             # Hard requirement: Repos must be deleted immediately
             shutil.rmtree(temp_dir, ignore_errors=True)

@@ -2,12 +2,12 @@
 
 ## MVP
 - [x] Input handling: Public GitHub URL or snippet (No auth).
-- [ ] Tree-sitter integration for Python and JS/TS.
+- [x] Tree-sitter integration for Python and JS/TS.
 - [ ] Deterministic metrics (complexity, duplication, cycles).
 - [ ] Cost-controlled LLM semantic scan (only on flagged files).
 - [ ] Before/after diff generation for top issues.
 - [ ] Single-page React report (score, ranked issues, expandable diffs, summary).
-- [ ] Exclusions (node_modules, vendored code, build artifacts).
+- [x] Exclusions (node_modules, vendored code, build artifacts).
 
 ## Stretch
 - [ ] Go, Java, and Rust support.
