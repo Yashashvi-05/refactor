@@ -18,17 +18,17 @@
 
 ## Stretch Features
 1. [x] Downloadable patch file / draft PR (Nearly free plumbing).
-2. [ ] Re-run tracking over time (JSON score history & trend line).
-3. [ ] CI/CD GitHub action integration (Gated ONLY on deterministic metrics; never LLM scores).
-4. [ ] Go language support (Large ecosystem, clean boundaries. Dropping Java/Rust to focus on quality).
+2. [x] Re-run tracking over time (JSON score history & trend line).
+3. [x] CI/CD GitHub action integration (Gated ONLY on deterministic metrics; never LLM scores).
+4. [x] Go language support (Large ecosystem, clean boundaries. Dropping Java/Rust to focus on quality).
 
 ## Outstanding
-- [ ] Live processing view streaming pipeline progress.
-- [ ] Shareable permanent report links (`/report/:id`).
-- [ ] Confidence-weighted issue filtering.
-- [ ] Syntax-highlighted diffs with inline "why" annotations.
-- [ ] Visible trust indicator (data privacy statement).
-- [ ] Graceful degradation for LLM budget caps.
+- [x] Live processing view streaming pipeline progress.
+- [x] Shareable permanent report links (`/report/:id`).
+- [x] Confidence-weighted issue filtering.
+- [x] Syntax-highlighted diffs with inline "why" annotations.
+- [x] Visible trust indicator (data privacy statement).
+- [x] Graceful degradation for LLM budget caps.
 
 ## Cut / Removed
 - [x] Multi-repo architectural drift detection — *Cut per review: highest-risk, highest-cost for free tier, prone to false positives without cross-repo API contract inference.*

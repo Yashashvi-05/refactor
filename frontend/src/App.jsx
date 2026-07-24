@@ -5,11 +5,14 @@ const API_BASE = 'http://localhost:8000/api';
 
 export default function App() {
   const [mode, setMode] = useState('url'); // 'url' or 'snippet'
-  const [url, setUrl] = useState('');
+  const [repoUrl, setRepoUrl] = useState('');
   const [snippet, setSnippet] = useState('');
+  const [language, setLanguage] = useState('javascript');
   const [jobId, setJobId] = useState(null);
   const [status, setStatus] = useState('');
+  const [pipelineProgress, setPipelineProgress] = useState('');
   const [report, setReport] = useState(null);
+  const [history, setHistory] = useState([]);
   const [error, setError] = useState(null);
   const [expandedIssues, setExpandedIssues] = useState({});
   const [showModal, setShowModal] = useState(false);
@@ -100,47 +103,103 @@ export default function App() {
     setError(null);
     setReport(null);
     setJobId(null);
-    setStatus('Submitting...');
+    setStatus('pending');
+    setPipelineProgress('Connecting...');
 
     try {
-      const payload = mode === 'url' ? { github_url: url } : { snippet: snippet, language: 'python' };
+      const payload = mode === 'url' ? { repo_url: repoUrl } : { snippet: snippet, language: language };
       const res = await fetch(`${API_BASE}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Failed to submit');
-      setJobId(data.job_id);
-      setStatus('pending');
+      
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.detail || 'Failed to submit');
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      
+      let buffer = '';
+      let timer = setTimeout(() => {
+        setError("Connection Timed Out");
+        setStatus('');
+        setPipelineProgress('');
+        reader.cancel();
+      }, 60000);
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        
+        clearTimeout(timer);
+        
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split('\n');
+        buffer = parts.pop();
+        
+        for (const part of parts) {
+          if (!part.trim()) continue;
+          try {
+            const data = JSON.parse(part);
+            if (!data) continue;
+            if (data?.status) setStatus(data.status);
+            if (data?.progress) setPipelineProgress(data.progress);
+            if (data?.job_id) setJobId(data.job_id);
+            
+            if (data?.status === 'completed') {
+              setReport(data.result);
+              if (data?.repo_url) {
+                fetch(`${API_BASE}/jobs/history?repo=${encodeURIComponent(data.repo_url)}`)
+                  .then(r => r.json())
+                  .then(d => setHistory(d?.history || []));
+              }
+              window.history.pushState({}, '', `/report/${data.job_id}`);
+            } else if (data?.status === 'failed') {
+              setError(data.error || "Job failed");
+              setStatus('');
+              setPipelineProgress('');
+            }
+          } catch (e) {
+            console.error("Stream parse error:", e);
+          }
+        }
+      }
     } catch (err) {
-      setError(err.message);
+      if (err instanceof TypeError || err.message === 'Failed to fetch') {
+        setError("Error: Cannot connect to backend server. Is it running?");
+      } else {
+        setError(err.message || "An unknown error occurred.");
+      }
       setStatus('');
+      setPipelineProgress('');
     }
   };
 
   useEffect(() => {
-    let interval;
-    if (jobId && (status === 'pending' || status === 'processing')) {
-      interval = setInterval(async () => {
-        try {
-          const res = await fetch(`${API_BASE}/jobs/${jobId}`);
-          const data = await res.json();
-          setStatus(data.status);
+    const path = window.location.pathname;
+    if (path.startsWith('/report/')) {
+      const id = path.split('/report/')[1];
+      setJobId(id);
+      fetch(`${API_BASE}/jobs/${id}`)
+        .then(res => res.json())
+        .then(data => {
           if (data.status === 'completed') {
             setReport(data.result);
-            clearInterval(interval);
-          } else if (data.status === 'failed') {
-            setError(data.error);
-            clearInterval(interval);
+            if (data.repo_url) {
+              fetch(`${API_BASE}/jobs/history?repo=${encodeURIComponent(data.repo_url)}`)
+                .then(r => r.json())
+                .then(d => setHistory(d.history || []));
+            }
+          } else {
+            setError('Report not found or not completed.');
           }
-        } catch (err) {
-          console.error(err);
-        }
-      }, 2000);
+        })
+        .catch(err => setError(err.message));
     }
-    return () => clearInterval(interval);
-  }, [jobId, status]);
+  }, []);
 
   const toggleIssue = (index) => {
     setExpandedIssues(prev => ({ ...prev, [index]: !prev[index] }));
@@ -148,15 +207,32 @@ export default function App() {
 
   return (
     <div className="container">
-      <header className="header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <header className="header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
         <div>
           <h1>Refactor</h1>
           <p>Autonomous Code Review & Architecture Analysis</p>
         </div>
         {report && (
-          <div style={{ background: '#30363d', padding: '5px 15px', borderRadius: '20px', display: 'flex', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.9rem', color: '#8b949e', marginRight: '10px' }}>Health Score</span>
-            <strong style={{ fontSize: '1.2rem', color: '#58d68d' }} id="dynamic-score-display">{report.health_score}/100</strong>
+          <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
+            {history && history.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: '0.8rem', color: '#8b949e' }}>
+                <div>Session Trend</div>
+                <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-end', height: '24px', marginTop: '4px' }}>
+                  {history.map((h, i) => (
+                    <div key={i} title={`Score: ${h.score}`} style={{ 
+                      width: '12px', 
+                      height: `${Math.max(10, (h.score / 100) * 24)}px`, 
+                      background: h.job_id === jobId ? '#58d68d' : '#30363d',
+                      borderRadius: '2px'
+                    }}></div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div style={{ background: '#30363d', padding: '5px 15px', borderRadius: '20px', display: 'flex', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.9rem', color: '#8b949e', marginRight: '10px' }}>Health Score</span>
+              <strong style={{ fontSize: '1.2rem', color: '#58d68d' }} id="dynamic-score-display">{report.health_score}/100</strong>
+            </div>
           </div>
         )}
       </header>
@@ -175,13 +251,24 @@ export default function App() {
                 <input 
                   type="url" 
                   placeholder="https://github.com/user/repo" 
-                  value={url} 
-                  onChange={(e) => setUrl(e.target.value)} 
+                  value={repoUrl} 
+                  onChange={(e) => setRepoUrl(e.target.value)} 
                   required 
                 />
               </div>
             ) : (
               <div className="input-group">
+                <label>Language</label>
+                <select 
+                  value={language} 
+                  onChange={(e) => setLanguage(e.target.value)}
+                  style={{ marginBottom: '15px', width: '100%', padding: '10px', borderRadius: '5px', border: '1px solid #444c56', background: '#0d1117', color: '#c9d1d9' }}
+                >
+                  <option value="python">Python</option>
+                  <option value="javascript">JavaScript/TypeScript</option>
+                  <option value="go">Go</option>
+                </select>
+                
                 <label>Raw Code Snippet</label>
                 <textarea 
                   placeholder="Paste your code here..." 
@@ -194,7 +281,16 @@ export default function App() {
             <button className="btn" type="submit" disabled={status === 'pending' || status === 'processing'}>
               {status === 'pending' || status === 'processing' ? 'Analyzing...' : 'Run Analysis'}
             </button>
+            {(status === 'pending' || status === 'processing') && (
+              <div style={{ marginTop: '15px', color: 'var(--primary)', textAlign: 'center', fontWeight: 'bold' }}>
+                {pipelineProgress || 'Initializing...'}
+              </div>
+            )}
           </form>
+          
+          <div style={{ marginTop: '20px', textAlign: 'center', color: '#8b949e', fontSize: '0.85rem' }}>
+            🔒 Trust & Privacy Indicator: Zero code stored. Zero LLM training. 100% Ephemeral.
+          </div>
 
           {error && (
             <div style={{ marginTop: '20px', color: 'var(--danger)' }}>

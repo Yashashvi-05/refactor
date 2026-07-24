@@ -1,12 +1,15 @@
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any
 import tempfile
 import subprocess
 import os
 import shutil
 import uuid
+import asyncio
+import json
+from fastapi.responses import StreamingResponse
 
 from parser_agent import ParserAgent
 from pattern_agent import PatternAgentLayerA, PatternAgentLayerB
@@ -20,12 +23,13 @@ app.add_middleware(
     allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*", "Accept", "Cache-Control", "Connection"],
 )
 
 class AnalyzeRequest(BaseModel):
-    github_url: Optional[str] = None
+    repo_url: Optional[str] = None
     snippet: Optional[str] = None
+    dependency_graph: Dict[str, List[Any]] = Field(default_factory=dict)
     language: Optional[str] = None # For snippet formatting
 
 class AnalyzeResponse(BaseModel):
@@ -36,20 +40,21 @@ class AnalyzeResponse(BaseModel):
 jobs = {}
 
 def process_analysis(job_id: str, request: AnalyzeRequest):
-    jobs[job_id] = {"status": "processing"}
+    jobs[job_id]["status"] = "processing"
+    jobs[job_id]["progress"] = "Initializing..."
     try:
         # Create temp directory for shallow clone / snippet
         temp_dir = tempfile.mkdtemp(prefix=f"refactor_{job_id}_")
         
         try:
-            if request.github_url:
-                if not request.github_url.startswith("https://github.com/") or request.github_url.strip("/").count("/") < 4:
+            if request.repo_url:
+                if not request.repo_url.startswith("https://github.com/") or request.repo_url.strip("/").count("/") < 4:
                     raise Exception("Invalid GitHub URL. Must be in the format https://github.com/owner/repo")
                 
-                print(f"Cloning {request.github_url} to {temp_dir}")
+                print(f"Cloning {request.repo_url} to {temp_dir}")
                 # Shallow clone --depth 1
                 result = subprocess.run(
-                    ["git", "clone", "--depth", "1", request.github_url, temp_dir],
+                    ["git", "clone", "--depth", "1", request.repo_url, temp_dir],
                     capture_output=True, text=True
                 )
                 if result.returncode != 0:
@@ -58,61 +63,89 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
                 ext = ".txt"
                 if request.language == "python": ext = ".py"
                 elif request.language in ["js", "javascript", "ts", "typescript"]: ext = ".ts"
+                elif request.language == "go": ext = ".go"
                 
                 snippet_path = os.path.join(temp_dir, f"snippet{ext}")
                 with open(snippet_path, "w", encoding="utf-8") as f:
                     f.write(request.snippet)
             
             # Run Analysis (Agent 1: Parser Agent)
+            jobs[job_id]["progress"] = "Parsing files (Agent 1)..."
             parser = ParserAgent()
             parsed_structure = parser.analyze_directory(temp_dir)
             
             if len(parsed_structure.files) == 0:
-                raise Exception("No supported source code files (Python, JS, TS) found. Ensure the repository is valid and contains supported languages.")
+                raise Exception("No supported source code files (Python, JS, TS, Go) found. Ensure the repository is valid and contains supported languages.")
             
             # Run Analysis (Agent 2: Pattern Agent - Layer A)
-            pattern_layer_a = PatternAgentLayerA(parsed_structure, github_url=request.github_url, temp_dir=temp_dir)
+            jobs[job_id]["progress"] = "Deterministic checks (Agent 2 Layer A)..."
+            pattern_layer_a = PatternAgentLayerA(parsed_structure, github_url=request.repo_url, temp_dir=temp_dir)
             deterministic_metrics = pattern_layer_a.analyze()
             
             # Run Analysis (Agent 2: Pattern Agent - Layer B)
+            jobs[job_id]["progress"] = "Semantic analysis (Agent 2 Layer B)..."
             pattern_layer_b = PatternAgentLayerB(deterministic_metrics)
             semantic_findings = pattern_layer_b.analyze()
             
             # Run Analysis (Agent 3: Refactor Agent)
+            jobs[job_id]["progress"] = "Generating diffs (Agent 3)..."
             refactor_agent = RefactorAgent(semantic_findings)
             refactoring_suggestions = refactor_agent.generate_diffs()
             
+            if request.snippet:
+                refactoring_suggestions.append({"filepath": "snippet", "refactors": [{"issue": {"issue": "Snippet Deterministic Math", "description": f"Complexity: {pattern_layer_a._calculate_complexity(snippet_path)}, Syntax Errors: {parser.parse_string(request.snippet, snippet_path)}", "confidence": "High"}, "category": "Structural Complexity", "risk_level": "High" if pattern_layer_a._calculate_complexity(snippet_path) > 10 else "Low", "diff": {"source": "deterministic", "explanation": "Snippet metrics evaluated.", "before_snippet": request.snippet, "after_snippet": ""}}]})
+
+            
             # Run Analysis (Agent 4: Scoring Agent)
+            jobs[job_id]["progress"] = "Finalizing risk matrix (Agent 4)..."
             scoring_agent = ScoringAgent(parsed_structure, deterministic_metrics, semantic_findings, refactoring_suggestions)
             final_report = scoring_agent.generate_report()
                 
-            jobs[job_id] = {
-                "status": "completed", 
-                "result": final_report
-            }
+            jobs[job_id]["status"] = "completed"
+            jobs[job_id]["result"] = final_report
         finally:
             # Hard requirement: Repos must be deleted immediately
             shutil.rmtree(temp_dir, ignore_errors=True)
             print(f"Cleaned up {temp_dir}")
     except Exception as e:
-        jobs[job_id] = {"status": "failed", "error": str(e)}
+        jobs[job_id]["status"] = "failed"
+        jobs[job_id]["error"] = str(e)
 
-@app.post("/api/analyze", response_model=AnalyzeResponse)
-async def analyze(request: AnalyzeRequest, background_tasks: BackgroundTasks):
+@app.post("/api/analyze")
+async def analyze(request: AnalyzeRequest):
     """
     Accepts public GitHub URL or snippet (No auth).
     Initiates analysis pipeline in background.
     """
-    if not request.github_url and not request.snippet:
-        raise HTTPException(status_code=400, detail="Must provide either github_url or snippet")
-    if request.github_url and request.snippet:
-        raise HTTPException(status_code=400, detail="Provide only one: github_url or snippet")
+    if not request.repo_url and not request.snippet:
+        raise HTTPException(status_code=400, detail="Must provide either repo_url or snippet")
+    if request.repo_url and request.snippet:
+        raise HTTPException(status_code=400, detail="Provide only one: repo_url or snippet")
     
     job_id = str(uuid.uuid4())
-    jobs[job_id] = {"status": "pending"}
+    jobs[job_id] = {"status": "pending", "repo_url": request.repo_url, "progress": "Queued", "job_id": job_id}
     
-    background_tasks.add_task(process_analysis, job_id, request)
-    return AnalyzeResponse(job_id=job_id, message="Analysis started")
+    # Run the synchronous analysis in a background thread so the stream can yield immediately
+    asyncio.get_event_loop().run_in_executor(None, process_analysis, job_id, request)
+    
+    async def event_generator():
+        try:
+            while True:
+                job = jobs.get(job_id)
+                if not job:
+                    yield json.dumps({"status": "failed", "error": "Job not found"}) + "\n"
+                    break
+                
+                yield json.dumps(job) + "\n"
+                
+                if job.get("status") in ["completed", "failed"]:
+                    break
+                    
+                await asyncio.sleep(1)
+        except Exception as e:
+            yield json.dumps({"status": "failed", "error": f"Stream exception: {str(e)}"}) + "\n"
+
+    return StreamingResponse(event_generator(), media_type="application/x-ndjson")
 
 @app.get("/api/jobs/{job_id}")
 async def get_job(job_id: str):
@@ -121,7 +154,17 @@ async def get_job(job_id: str):
     """
     if job_id not in jobs:
         raise HTTPException(status_code=404, detail="Job not found")
-    return jobs[job_id]
+@app.get("/api/jobs/history")
+async def get_job_history(repo: str):
+    history = []
+    for jid, job in jobs.items():
+        if job.get("repo_url") == repo and job.get("status") == "completed":
+            try:
+                score = job["result"]["score"]
+                history.append({"job_id": jid, "score": score})
+            except Exception:
+                pass
+    return {"history": history}
 
 import difflib
 import re

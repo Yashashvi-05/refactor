@@ -7,14 +7,17 @@ try:
     import tree_sitter_python as tspython
     import tree_sitter_javascript as tsjavascript
     import tree_sitter_typescript as tstypescript
+    import tree_sitter_go as tsgo
     
     PY_LANGUAGE = Language(tspython.language())
     JS_LANGUAGE = Language(tsjavascript.language())
     TS_LANGUAGE = Language(tstypescript.language_typescript())
+    GO_LANGUAGE = Language(tsgo.language())
 except ImportError:
     PY_LANGUAGE = None
     JS_LANGUAGE = None
     TS_LANGUAGE = None
+    GO_LANGUAGE = None
 
 class FileStructure(BaseModel):
     filepath: str
@@ -26,7 +29,7 @@ class FileStructure(BaseModel):
 
 class ParsedStructure(BaseModel):
     files: List[FileStructure]
-    dependency_graph: Dict[str, List[str]]
+    dependency_graph: Dict[str, List[Any]]
 
 class ParserAgent:
     def _get_language(self, filepath: str):
@@ -37,6 +40,8 @@ class ParserAgent:
             return JS_LANGUAGE, "javascript"
         elif ext in [".ts", ".tsx"]:
             return TS_LANGUAGE, "typescript"
+        elif ext == ".go":
+            return GO_LANGUAGE, "go"
         return None, None
 
     def _extract_python(self, root_node, source_bytes) -> tuple:
@@ -112,19 +117,47 @@ class ParserAgent:
         traverse(root_node)
         return classes, functions, imports, exports
 
+    def _extract_go(self, root_node, source_bytes) -> tuple:
+        classes = []
+        functions = []
+        imports = []
+        exports = []
+        
+        def traverse(node):
+            if node.type in ['function_declaration', 'method_declaration']:
+                name_node = node.child_by_field_name('name')
+                if name_node:
+                    name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
+                    functions.append(name)
+                    if name and name[0].isupper():
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+            elif node.type == 'type_spec':
+                name_node = node.child_by_field_name('name')
+                if name_node:
+                    name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
+                    classes.append(name)
+                    if name and name[0].isupper():
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+            elif node.type == 'import_spec':
+                path_node = node.child_by_field_name('path')
+                if path_node:
+                    imports.append({
+                        "statement": source_bytes[path_node.start_byte:path_node.end_byte].decode('utf8').strip(),
+                        "line": node.start_point[0] + 1
+                    })
+            
+            for child in node.children:
+                traverse(child)
+                
+        traverse(root_node)
+        return classes, functions, imports, exports
+
     def parse_file(self, filepath: str) -> FileStructure:
         lang, lang_name = self._get_language(filepath)
         if not lang:
             return None
             
-        try:
-            # Depending on tree_sitter version, Parser initialization varies.
-            # Usually: parser = Parser(lang) in latest versions.
-            parser = Parser(lang)
-        except TypeError:
-            # Fallback for older tree_sitter versions
-            parser = Parser()
-            parser.set_language(lang)
+        parser = Parser(lang)
         
         with open(filepath, 'rb') as f:
             source_bytes = f.read()
@@ -133,6 +166,8 @@ class ParserAgent:
         
         if lang_name == "python":
             classes, functions, imports, exports = self._extract_python(tree.root_node, source_bytes)
+        elif lang_name == "go":
+            classes, functions, imports, exports = self._extract_go(tree.root_node, source_bytes)
         else:
             classes, functions, imports, exports = self._extract_js_ts(tree.root_node, source_bytes)
             
@@ -159,8 +194,7 @@ class ParserAgent:
         if not lang:
             return 0
             
-        parser = Parser()
-        parser.set_language(lang)
+        parser = Parser(lang)
         source_bytes = content.encode('utf8')
         tree = parser.parse(source_bytes)
         
@@ -182,7 +216,7 @@ class ParserAgent:
         for root, dirs, files in os.walk(root_dir):
             dirs[:] = [d for d in dirs if d not in ignore_dirs]
             for file in files:
-                if file.endswith(('.py', '.js', '.ts', '.tsx')):
+                if file.endswith(('.py', '.js', '.ts', '.tsx', '.go')):
                     full_path = os.path.join(root, file)
                     file_struct = self.parse_file(full_path)
                     if file_struct:
