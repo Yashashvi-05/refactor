@@ -107,7 +107,7 @@ export default function App() {
     setPipelineProgress('Connecting...');
 
     try {
-      const payload = mode === 'url' ? { repo_url: repoUrl } : { snippet: snippet, language: language };
+      const payload = mode === 'url' ? { mode: 'url', repo_url: repoUrl } : { mode: 'snippet', snippet: snippet, language: language };
       const res = await fetch(`${API_BASE}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -27,6 +27,7 @@ app.add_middleware(
 )
 
 class AnalyzeRequest(BaseModel):
+    mode: Optional[str] = None
     repo_url: Optional[str] = None
     snippet: Optional[str] = None
     dependency_graph: Dict[str, List[Any]] = Field(default_factory=dict)
@@ -47,8 +48,15 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
         temp_dir = tempfile.mkdtemp(prefix=f"refactor_{job_id}_")
         
         try:
-            if request.repo_url:
-                if not request.repo_url.startswith("https://github.com/") or request.repo_url.strip("/").count("/") < 4:
+            is_snippet = (request.mode == 'snippet') or (not request.mode and request.snippet is not None)
+            parser = ParserAgent()
+            
+            if is_snippet and request.snippet:
+                jobs[job_id]["progress"] = "Parsing snippet (Agent 1)..."
+                parsed_structure = parser.parse_snippet_to_structure(request.snippet, request.language or "python")
+                pattern_layer_a = PatternAgentLayerA(parsed_structure, github_url=None, temp_dir=None, snippet_content=request.snippet)
+            else:
+                if not request.repo_url or not request.repo_url.startswith("https://github.com/") or request.repo_url.strip("/").count("/") < 4:
                     raise Exception("Invalid GitHub URL. Must be in the format https://github.com/owner/repo")
                 
                 print(f"Cloning {request.repo_url} to {temp_dir}")
@@ -59,27 +67,17 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
                 )
                 if result.returncode != 0:
                     raise Exception(f"Git clone failed: {result.stderr}")
-            elif request.snippet:
-                ext = ".txt"
-                if request.language == "python": ext = ".py"
-                elif request.language in ["js", "javascript", "ts", "typescript"]: ext = ".ts"
-                elif request.language == "go": ext = ".go"
                 
-                snippet_path = os.path.join(temp_dir, f"snippet{ext}")
-                with open(snippet_path, "w", encoding="utf-8") as f:
-                    f.write(request.snippet)
-            
-            # Run Analysis (Agent 1: Parser Agent)
-            jobs[job_id]["progress"] = "Parsing files (Agent 1)..."
-            parser = ParserAgent()
-            parsed_structure = parser.analyze_directory(temp_dir)
+                # Run Analysis (Agent 1: Parser Agent)
+                jobs[job_id]["progress"] = "Parsing files (Agent 1)..."
+                parsed_structure = parser.analyze_directory(temp_dir)
+                pattern_layer_a = PatternAgentLayerA(parsed_structure, github_url=request.repo_url, temp_dir=temp_dir)
             
             if len(parsed_structure.files) == 0:
                 raise Exception("No supported source code files (Python, JS, TS, Go) found. Ensure the repository is valid and contains supported languages.")
             
             # Run Analysis (Agent 2: Pattern Agent - Layer A)
             jobs[job_id]["progress"] = "Deterministic checks (Agent 2 Layer A)..."
-            pattern_layer_a = PatternAgentLayerA(parsed_structure, github_url=request.repo_url, temp_dir=temp_dir)
             deterministic_metrics = pattern_layer_a.analyze()
             
             # Run Analysis (Agent 2: Pattern Agent - Layer B)
@@ -92,8 +90,11 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
             refactor_agent = RefactorAgent(semantic_findings)
             refactoring_suggestions = refactor_agent.generate_diffs()
             
-            if request.snippet:
-                refactoring_suggestions.append({"filepath": "snippet", "refactors": [{"issue": {"issue": "Snippet Deterministic Math", "description": f"Complexity: {pattern_layer_a._calculate_complexity(snippet_path)}, Syntax Errors: {parser.parse_string(request.snippet, snippet_path)}", "confidence": "High"}, "category": "Structural Complexity", "risk_level": "High" if pattern_layer_a._calculate_complexity(snippet_path) > 10 else "Low", "diff": {"source": "deterministic", "explanation": "Snippet metrics evaluated.", "before_snippet": request.snippet, "after_snippet": ""}}]})
+            if is_snippet and request.snippet:
+                filepath_name = parsed_structure.files[0].filepath if parsed_structure.files else "snippet"
+                comp_val = pattern_layer_a._calculate_complexity(filepath_name)
+                syntax_errs = parsed_structure.files[0].syntax_errors if parsed_structure.files else 0
+                refactoring_suggestions.append({"filepath": "snippet", "refactors": [{"issue": {"issue": "Snippet Deterministic Math", "description": f"Complexity: {comp_val}, Syntax Errors: {syntax_errs}", "confidence": "High"}, "category": "Structural Complexity", "risk_level": "High" if comp_val > 10 else "Low", "diff": {"source": "deterministic", "explanation": "Snippet metrics evaluated.", "before_snippet": request.snippet, "after_snippet": ""}}]})
 
             
             # Run Analysis (Agent 4: Scoring Agent)

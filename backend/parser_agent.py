@@ -217,6 +217,58 @@ class ParserAgent:
             
         return syntax_errors
 
+    def parse_snippet_to_structure(self, content: str, language: str) -> ParsedStructure:
+        ext = ".js"
+        if language:
+            l = language.lower()
+            if l == "python": ext = ".py"
+            elif l in ["javascript", "js", "ts", "typescript"]: ext = ".ts"
+            elif l == "go": ext = ".go"
+        
+        filepath = f"snippet{ext}"
+        lang, lang_name = self._get_language(filepath)
+        
+        classes = []
+        functions = []
+        imports = []
+        exports = []
+        syntax_errors = 0
+        
+        if lang:
+            try:
+                parser = Parser(lang)
+                source_bytes = content.encode('utf8')
+                tree = parser.parse(source_bytes)
+                
+                if lang_name == "python":
+                    classes, functions, imports, exports = self._extract_python(tree.root_node, source_bytes)
+                elif lang_name == "go":
+                    classes, functions, imports, exports = self._extract_go(tree.root_node, source_bytes)
+                else:
+                    classes, functions, imports, exports = self._extract_js_ts(tree.root_node, source_bytes)
+                    
+                queue = [tree.root_node]
+                while queue:
+                    node = queue.pop(0)
+                    if node.type == 'ERROR' or getattr(node, 'is_missing', False):
+                        syntax_errors += 1
+                    queue.extend(node.children)
+            except Exception as e:
+                print(f"Snippet parse error: {e}")
+                
+        file_struct = FileStructure(
+            filepath=filepath,
+            classes=classes,
+            functions=functions,
+            imports=imports,
+            exports=exports,
+            syntax_errors=syntax_errors
+        )
+        return ParsedStructure(
+            files=[file_struct],
+            dependency_graph={filepath: imports}
+        )
+
     def analyze_directory(self, root_dir: str) -> ParsedStructure:
         # Handling exclusions (MVP feature)
         ignore_dirs = {'.git', 'node_modules', 'venv', 'env', '__pycache__', 'dist', 'build', 'vendor'}
@@ -227,9 +279,12 @@ class ParserAgent:
             for file in files:
                 if file.endswith(('.py', '.js', '.ts', '.tsx', '.go')):
                     full_path = os.path.join(root, file)
-                    file_struct = self.parse_file(full_path)
-                    if file_struct:
-                        structures.append(file_struct)
+                    try:
+                        file_struct = self.parse_file(full_path)
+                        if file_struct:
+                            structures.append(file_struct)
+                    except Exception as e:
+                        print(f"Error parsing file {full_path}: {e}")
                         
         dependency_graph = { s.filepath: s.imports for s in structures }
         

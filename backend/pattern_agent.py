@@ -13,10 +13,11 @@ class PatternAgentLayerA:
     Calculates cyclomatic complexity, code duplication via token hashing,
     length metrics, dependency cycles, and Hotspot Analysis.
     """
-    def __init__(self, parsed_structure, github_url: str = None, temp_dir: str = None):
+    def __init__(self, parsed_structure, github_url: str = None, temp_dir: str = None, snippet_content: str = None):
         self.parsed_structure = parsed_structure
         self.github_url = github_url
         self.temp_dir = temp_dir
+        self.snippet_content = snippet_content
 
     def _calculate_complexity(self, filepath: str) -> int:
         """
@@ -25,17 +26,22 @@ class PatternAgentLayerA:
         """
         complexity = 1
         try:
-            with open(filepath, 'r', encoding='utf-8') as f:
-                content = f.read()
-                # Language-agnostic branching keywords
-                for keyword in ['if ', 'for ', 'while ', 'catch ', 'elif ', 'switch ', 'case ', '||', '&&', 'and ', 'or ']:
-                    complexity += content.count(keyword)
+            if self.snippet_content and filepath.startswith("snippet"):
+                content = self.snippet_content
+            else:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    content = f.read()
+            # Language-agnostic branching keywords
+            for keyword in ['if ', 'for ', 'while ', 'catch ', 'elif ', 'switch ', 'case ', '||', '&&', 'and ', 'or ']:
+                complexity += content.count(keyword)
         except Exception:
             pass
         return complexity
         
     def _calculate_length(self, filepath: str) -> int:
         try:
+            if self.snippet_content and filepath.startswith("snippet"):
+                return len(self.snippet_content.splitlines())
             with open(filepath, 'r', encoding='utf-8') as f:
                 return len(f.readlines())
         except Exception:
@@ -50,8 +56,11 @@ class PatternAgentLayerA:
         
         for file_struct in self.parsed_structure.files:
             try:
-                with open(file_struct.filepath, 'r', encoding='utf-8') as f:
-                    lines = f.readlines()
+                if self.snippet_content and file_struct.filepath.startswith("snippet"):
+                    lines = [l + "\n" for l in self.snippet_content.splitlines()]
+                else:
+                    with open(file_struct.filepath, 'r', encoding='utf-8') as f:
+                        lines = f.readlines()
                     
                 for i in range(len(lines) - 5):
                     # Create a normalized chunk (remove spaces/newlines)
