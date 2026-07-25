@@ -128,6 +128,8 @@ class PatternAgentLayerA:
         return cycles
 
     def _detect_deletion_candidates(self) -> List[Dict]:
+        if self.snippet_content:
+            return []
         import re
         deletion_candidates = []
         all_exports = []

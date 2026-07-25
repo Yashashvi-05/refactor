@@ -218,6 +218,25 @@ Metrics:
                     continue
                 
                 patched_content = content.replace(before, after, 1)
+                
+                # Sanity check: prevent full-file wipe unless explicitly intended as a file deletion
+                orig_len = len(content.strip())
+                new_len = len(patched_content.strip())
+                if orig_len > 0 and (new_len / orig_len) < 0.1:
+                    explanation = str(diff.get("explanation", "")).lower()
+                    desc = str(refact.get("issue", {}).get("description", "")).lower()
+                    issue_title = str(refact.get("issue", {}).get("issue", "")).lower()
+                    
+                    del_keywords = ["delete file", "delete this file", "delete the entire file", "remove file", "remove the entire file"]
+                    is_explicit_file_deletion = any(kw in explanation or kw in desc or kw in issue_title for kw in del_keywords)
+                    
+                    if not is_explicit_file_deletion:
+                        print(f"[DEBUG TEST-SUITE] Sanity check failed for '{filepath}': patch removes >90% of file content ({orig_len} -> {new_len} bytes) without explicit full-file deletion intent.")
+                        diff["syntax_validated"] = False
+                        diff["validation_status"] = "failed"
+                        diff["tests_passed"] = "no_tests_found" if not has_tests else False
+                        continue
+                        
                 syntax_valid = False
                 if filepath.endswith(".py") or (not filepath.endswith(('.js', '.ts', '.tsx', '.go')) and "def " in content):
                     try:

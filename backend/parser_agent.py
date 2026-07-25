@@ -45,7 +45,7 @@ class ParserAgent:
         ext = os.path.splitext(filepath)[1].lower()
         if ext == ".py":
             return PY_LANGUAGE, "python"
-        elif ext == ".js":
+        elif ext in [".js", ".jsx"]:
             return JS_LANGUAGE, "javascript"
         elif ext in [".ts", ".tsx"]:
             return TS_LANGUAGE, "typescript"
@@ -277,7 +277,7 @@ class ParserAgent:
         for root, dirs, files in os.walk(root_dir):
             dirs[:] = [d for d in dirs if d not in ignore_dirs]
             for file in files:
-                if file.endswith(('.py', '.js', '.ts', '.tsx', '.go')):
+                if file.endswith(('.py', '.js', '.jsx', '.ts', '.tsx', '.go')):
                     full_path = os.path.join(root, file)
                     try:
                         file_struct = self.parse_file(full_path)

@@ -87,6 +87,10 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
                 # Run Analysis (Agent 1: Parser Agent)
                 jobs[job_id]["progress"] = "Parsing files (Agent 1)..."
                 parsed_structure = parser.analyze_directory(temp_dir)
+                print(f"[DEBUG URL-ANALYSIS] Job {job_id} discovered and parsed {len(parsed_structure.files)} files:")
+                for f_struct in parsed_structure.files:
+                    rel_fpath = os.path.relpath(f_struct.filepath, temp_dir).replace("\\", "/")
+                    print(f"  - {rel_fpath} (classes: {len(f_struct.classes)}, functions: {len(f_struct.functions)}, imports: {len(f_struct.imports)})")
                 pattern_layer_a = PatternAgentLayerA(parsed_structure, github_url=request.repo_url, temp_dir=temp_dir)
             
             if len(parsed_structure.files) == 0:
