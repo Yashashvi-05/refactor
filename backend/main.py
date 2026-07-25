@@ -115,7 +115,7 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
             
             # Run Analysis (Agent 4: Scoring Agent)
             jobs[job_id]["progress"] = "Finalizing risk matrix (Agent 4)..."
-            scoring_agent = ScoringAgent(parsed_structure, deterministic_metrics, semantic_findings, refactoring_suggestions)
+            scoring_agent = ScoringAgent(parsed_structure, deterministic_metrics, semantic_findings, refactoring_suggestions, temp_dir=temp_dir, snippet_content=request.snippet if is_snippet else None)
             final_report = scoring_agent.generate_report()
                 
             jobs[job_id]["status"] = "completed"
@@ -220,6 +220,7 @@ async def get_patch(job_id: str, file_idx: int = -1, refact_idx: int = -1):
         rel_path = get_relative_path(filepath)
         diff_data = refact.get("diff")
         if not diff_data: return
+        if diff_data.get("validation_status") == "failed": return
         
         before = diff_data.get("before_snippet", "")
         after = diff_data.get("after_snippet", "")

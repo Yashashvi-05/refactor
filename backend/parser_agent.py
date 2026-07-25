@@ -66,14 +66,14 @@ class ParserAgent:
                     name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
                     classes.append(name)
                     if getattr(node.parent, 'type', None) == 'module' and not name.startswith('_'):
-                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1, "snippet": source_bytes[node.start_byte:node.end_byte].decode('utf8')})
             elif node.type == 'function_definition':
                 name_node = node.child_by_field_name('name')
                 if name_node:
                     name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
                     functions.append(name)
                     if getattr(node.parent, 'type', None) == 'module' and not name.startswith('_'):
-                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1, "snippet": source_bytes[node.start_byte:node.end_byte].decode('utf8')})
             elif node.type in ['import_statement', 'import_from_statement']:
                 imports.append({
                     "statement": source_bytes[node.start_byte:node.end_byte].decode('utf8').strip(),
@@ -99,21 +99,21 @@ class ParserAgent:
                     name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
                     classes.append(name)
                     if getattr(node.parent, 'type', None) == 'export_statement':
-                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1, "snippet": source_bytes[node.parent.start_byte:node.parent.end_byte].decode('utf8')})
             elif node.type in ['function_declaration', 'method_definition']:
                 name_node = node.child_by_field_name('name')
                 if name_node:
                     name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
                     functions.append(name)
                     if getattr(node.parent, 'type', None) == 'export_statement':
-                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1, "snippet": source_bytes[node.parent.start_byte:node.parent.end_byte].decode('utf8')})
             elif node.type == 'lexical_declaration' and getattr(node.parent, 'type', None) == 'export_statement':
                 for child in node.children:
                     if child.type == 'variable_declarator':
                         name_node = child.child_by_field_name('name')
                         if name_node:
                             name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
-                            exports.append({"name": name, "line": name_node.start_point[0] + 1})
+                            exports.append({"name": name, "line": name_node.start_point[0] + 1, "snippet": source_bytes[node.parent.start_byte:node.parent.end_byte].decode('utf8')})
             elif node.type == 'import_statement':
                 imports.append({
                     "statement": source_bytes[node.start_byte:node.end_byte].decode('utf8').strip(),
@@ -139,14 +139,14 @@ class ParserAgent:
                     name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
                     functions.append(name)
                     if name and name[0].isupper():
-                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1, "snippet": source_bytes[node.start_byte:node.end_byte].decode('utf8')})
             elif node.type == 'type_spec':
                 name_node = node.child_by_field_name('name')
                 if name_node:
                     name = source_bytes[name_node.start_byte:name_node.end_byte].decode('utf8')
                     classes.append(name)
                     if name and name[0].isupper():
-                        exports.append({"name": name, "line": name_node.start_point[0] + 1})
+                        exports.append({"name": name, "line": name_node.start_point[0] + 1, "snippet": source_bytes[node.start_byte:node.end_byte].decode('utf8')})
             elif node.type == 'import_spec':
                 path_node = node.child_by_field_name('path')
                 if path_node:
