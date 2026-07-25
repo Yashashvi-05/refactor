@@ -10,6 +10,7 @@ import uuid
 import asyncio
 import json
 from fastapi.responses import StreamingResponse
+from datetime import datetime
 
 from parser_agent import ParserAgent
 from pattern_agent import PatternAgentLayerA, PatternAgentLayerB
@@ -37,12 +38,27 @@ class AnalyzeResponse(BaseModel):
     job_id: str
     message: str
 
-# In-memory job tracking for MVP
+# In-memory and disk-cached job tracking for MVP persistence
+JOBS_FILE = os.path.join(tempfile.gettempdir(), "refactor_jobs_cache.json")
 jobs = {}
+try:
+    if os.path.exists(JOBS_FILE):
+        with open(JOBS_FILE, "r", encoding="utf-8") as _jf:
+            jobs = json.load(_jf)
+except Exception:
+    jobs = {}
+
+def save_jobs():
+    try:
+        with open(JOBS_FILE, "w", encoding="utf-8") as _jf:
+            json.dump(jobs, _jf)
+    except Exception:
+        pass
 
 def process_analysis(job_id: str, request: AnalyzeRequest):
     jobs[job_id]["status"] = "processing"
     jobs[job_id]["progress"] = "Initializing..."
+    save_jobs()
     try:
         # Create temp directory for shallow clone / snippet
         temp_dir = tempfile.mkdtemp(prefix=f"refactor_{job_id}_")
@@ -104,6 +120,7 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
                 
             jobs[job_id]["status"] = "completed"
             jobs[job_id]["result"] = final_report
+            save_jobs()
         finally:
             # Hard requirement: Repos must be deleted immediately
             shutil.rmtree(temp_dir, ignore_errors=True)
@@ -111,6 +128,7 @@ def process_analysis(job_id: str, request: AnalyzeRequest):
     except Exception as e:
         jobs[job_id]["status"] = "failed"
         jobs[job_id]["error"] = str(e)
+        save_jobs()
 
 @app.post("/api/analyze")
 async def analyze(request: AnalyzeRequest):
@@ -124,7 +142,8 @@ async def analyze(request: AnalyzeRequest):
         raise HTTPException(status_code=400, detail="Provide only one: repo_url or snippet")
     
     job_id = str(uuid.uuid4())
-    jobs[job_id] = {"status": "pending", "repo_url": request.repo_url, "progress": "Queued", "job_id": job_id}
+    jobs[job_id] = {"status": "pending", "repo_url": request.repo_url, "progress": "Queued", "job_id": job_id, "timestamp": datetime.now().isoformat()}
+    save_jobs()
     
     # Run the synchronous analysis in a background thread so the stream can yield immediately
     asyncio.get_event_loop().run_in_executor(None, process_analysis, job_id, request)
@@ -155,16 +174,19 @@ async def get_job(job_id: str):
     """
     if job_id not in jobs:
         raise HTTPException(status_code=404, detail="Job not found")
+    return jobs[job_id]
+
 @app.get("/api/jobs/history")
 async def get_job_history(repo: str):
     history = []
     for jid, job in jobs.items():
         if job.get("repo_url") == repo and job.get("status") == "completed":
             try:
-                score = job["result"]["score"]
-                history.append({"job_id": jid, "score": score})
+                score = job["result"].get("health_score", 100)
+                history.append({"job_id": jid, "score": score, "timestamp": job.get("timestamp")})
             except Exception:
                 pass
+    history.sort(key=lambda x: x.get("timestamp", ""), reverse=False)
     return {"history": history}
 
 import difflib

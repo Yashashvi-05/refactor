@@ -19,6 +19,7 @@ export default function App() {
   const [fitnessRules, setFitnessRules] = useState([]);
   const [ruleInput, setRuleInput] = useState('');
   const [dismissedIssues, setDismissedIssues] = useState(new Set());
+  const [confidenceFilter, setConfidenceFilter] = useState('all');
 
   const dismissIssue = (e, id) => {
     e.stopPropagation();
@@ -431,10 +432,48 @@ export default function App() {
                   </div>
                 </div>
 
-                <h3>Ranked Actionable Issues & Refactors</h3>
-                {sortedIssues.length > 0 ? (
-                  <ul className="issue-list">
-                    {sortedIssues.map(({ file_issue, refact, globalIdx, file_idx, idx, isFitness }) => {
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '30px', flexWrap: 'wrap', gap: '10px' }}>
+                  <h3 style={{ margin: 0 }}>Ranked Actionable Issues & Refactors</h3>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    {[
+                      { id: 'all', label: 'All Findings' },
+                      { id: 'high', label: 'High Confidence' },
+                      { id: 'critical', label: 'Critical & High Risk' },
+                      { id: 'ai', label: 'AI Suggestions Only' }
+                    ].map(tab => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setConfidenceFilter(tab.id)}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: '16px',
+                          border: '1px solid #30363d',
+                          background: confidenceFilter === tab.id ? '#1f6feb' : '#0d1117',
+                          color: confidenceFilter === tab.id ? '#ffffff' : '#8b949e',
+                          fontSize: '0.8rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {sortedIssues.filter(({ refact }) => {
+                  if (confidenceFilter === 'high') return refact.diff?.source === 'deterministic' || refact.issue?.confidence?.toLowerCase() === 'high';
+                  if (confidenceFilter === 'critical') return refact.risk_level === 'Critical' || refact.risk_level === 'High';
+                  if (confidenceFilter === 'ai') return refact.diff?.source !== 'deterministic';
+                  return true;
+                }).length > 0 ? (
+                  <ul className="issue-list" style={{ marginTop: '15px' }}>
+                    {sortedIssues.filter(({ refact }) => {
+                      if (confidenceFilter === 'high') return refact.diff?.source === 'deterministic' || refact.issue?.confidence?.toLowerCase() === 'high';
+                      if (confidenceFilter === 'critical') return refact.risk_level === 'Critical' || refact.risk_level === 'High';
+                      if (confidenceFilter === 'ai') return refact.diff?.source !== 'deterministic';
+                      return true;
+                    }).map(({ file_issue, refact, globalIdx, file_idx, idx, isFitness }) => {
                       const isDeterministic = refact.diff?.source === 'deterministic';
                       const isExpanded = expandedIssues.hasOwnProperty(globalIdx) ? expandedIssues[globalIdx] : isDeterministic;
                       const aiRevealedKey = `ai-reveal-${globalIdx}`;
@@ -600,11 +639,20 @@ export default function App() {
             <p>1. Move the downloaded <code>refactor.patch</code> file to the root of your repository.</p>
             <p>2. Open your terminal in the repository root.</p>
             <p>3. Run the following command to apply the changes:</p>
-            <pre style={{ background: '#0d1117', padding: '15px', borderRadius: '8px', color: '#58d68d', border: '1px solid #30363d' }}>
+            <pre style={{ background: '#0d1117', padding: '15px', borderRadius: '8px', color: '#58d68d', border: '1px solid #30363d', overflowX: 'auto' }}>
               git apply refactor.patch
             </pre>
-            <p style={{ fontSize: '0.9rem', color: '#8b949e' }}>Note: If you have conflicting local changes, you can use <code>git apply --3way refactor.patch</code> or <code>git apply --reject refactor.patch</code>.</p>
-            <button className="btn" style={{ width: '100%', marginTop: '20px' }} onClick={() => setShowModal(false)}>Got it</button>
+            <div style={{ marginTop: '15px', padding: '15px', background: '#0d1117', borderRadius: '6px', border: '1px solid #30363d' }}>
+              <strong style={{ color: '#58d68d' }}>✨ Create Draft PR with GitHub CLI:</strong>
+              <pre style={{ background: '#161b22', padding: '10px', borderRadius: '4px', color: '#c9d1d9', marginTop: '8px', overflowX: 'auto', border: '1px solid #30363d', fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>
+                git checkout -b refactor/automated-improvements{"\n"}
+                git apply refactor.patch{"\n"}
+                git commit -am "Refactor: apply automated architecture improvements"{"\n"}
+                gh pr create --draft --title "Refactor: Automated Architecture Improvements" --body "Automated refactoring generated by Refactor 4-agent analysis engine."
+              </pre>
+            </div>
+            <p style={{ fontSize: '0.9rem', color: '#8b949e', marginTop: '15px' }}>Note: If you have conflicting local changes, you can use <code>git apply --3way refactor.patch</code> or <code>git apply --reject refactor.patch</code>.</p>
+            <button className="btn" style={{ width: '100%', marginTop: '15px' }} onClick={() => setShowModal(false)}>Got it</button>
           </div>
         </div>
       )}

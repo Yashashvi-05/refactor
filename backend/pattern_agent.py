@@ -6,6 +6,7 @@ import urllib.request
 import urllib.error
 import json
 from datetime import datetime, timedelta
+import re
 
 class PatternAgentLayerA:
     """
@@ -226,13 +227,50 @@ class PatternAgentLayerA:
             graph[rel_path] = file_struct.imports
         return graph
 
+    def _check_fitness_rules(self) -> List[Dict[str, Any]]:
+        violations = []
+        rules = []
+        if self.temp_dir:
+            rules_path = os.path.join(self.temp_dir, ".fitness_rules")
+            if os.path.exists(rules_path):
+                try:
+                    with open(rules_path, "r", encoding="utf-8") as f:
+                        for line in f:
+                            line = line.strip()
+                            if not line or line.startswith("#"): continue
+                            match = re.match(r"^(.*?)\s+must not import\s+(.*?)$", line, re.IGNORECASE)
+                            if match:
+                                rules.append({"source": match.group(1).strip(), "target": match.group(2).strip(), "text": line})
+                except Exception:
+                    pass
+        if not rules:
+            rules = [
+                {"source": "domain", "target": "infrastructure", "text": "domain must not import infrastructure"},
+                {"source": "models", "target": "views", "text": "models must not import views"}
+            ]
+            
+        for rule in rules:
+            for file_struct in self.parsed_structure.files:
+                if rule["source"] in file_struct.filepath.replace("\\", "/"):
+                    for imp in file_struct.imports:
+                        stmt = imp.get("statement", "") if isinstance(imp, dict) else str(imp)
+                        if rule["target"] in stmt:
+                            violations.append({
+                                "violation": f"{rule['text']} (in {file_struct.filepath})",
+                                "filepath": file_struct.filepath,
+                                "line": imp.get("line", "?") if isinstance(imp, dict) else "?",
+                                "statement": stmt
+                            })
+        return violations
+
     def analyze(self) -> Dict[str, Any]:
         metrics = {
             "files": [],
             "duplicates": self._detect_duplicates(),
             "cycles": self._detect_cycles(),
             "deletion_candidates": self._detect_deletion_candidates(),
-            "dependency_graph": self._format_dependency_graph()
+            "dependency_graph": self._format_dependency_graph(),
+            "fitness_violations": self._check_fitness_rules()
         }
         
         owner, repo = self._extract_repo_info()
